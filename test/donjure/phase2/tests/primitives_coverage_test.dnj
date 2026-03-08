@@ -1,0 +1,363 @@
+;; 100% branch coverage for core_primitives.dart — happy paths
+;; Tests every type dispatch branch that wasn't covered by existing tests.
+
+;; === Untested predicates ===
+
+(register-test "float? predicate" (fn []
+  (assert-true (float? 3.14) "float? on double")
+  (assert-true (not (float? 42)) "float? on int")
+  (assert-true (not (float? "x")) "float? on string")))
+
+(register-test "boolean? false branch" (fn []
+  (assert-true (not (boolean? 42)) "boolean? on int")
+  (assert-true (not (boolean? nil)) "boolean? on nil")))
+
+(register-test "number? on double" (fn []
+  (assert-true (number? 3.14) "number? on double")))
+
+(register-test "integer? false branch" (fn []
+  (assert-true (not (integer? 3.14)) "integer? on double")
+  (assert-true (not (integer? "x")) "integer? on string")))
+
+(register-test "predicate false branches" (fn []
+  (assert-true (not (string? 42)) "string? on int")
+  (assert-true (not (keyword? 42)) "keyword? on int")
+  (assert-true (not (symbol? 42)) "symbol? on int")
+  (assert-true (not (vector? 42)) "vector? on int")
+  (assert-true (not (map? 42)) "map? on int")
+  (assert-true (not (set? 42)) "set? on int")
+  (assert-true (not (atom? 42)) "atom? on int")
+  (assert-true (not (fn? 42)) "fn? on int")))
+
+(register-test "coll? branches" (fn []
+  (assert-true (coll? [1]) "coll? vector")
+  (assert-true (coll? {:a 1}) "coll? map")
+  (assert-true (coll? #{1}) "coll? set")
+  (assert-true (not (coll? 42)) "coll? on int")
+  (assert-true (coll? nil) "coll? on nil")))
+
+(register-test "sequential? branches" (fn []
+  (assert-true (sequential? [1]) "sequential? vector")
+  (assert-true (not (sequential? {:a 1})) "sequential? map")
+  (assert-true (sequential? nil) "sequential? nil")))
+
+(register-test "associative? false" (fn []
+  (assert-true (not (associative? 42)) "associative? on int")
+  (assert-true (not (associative? #{1})) "associative? on set")))
+
+(register-test "fn? on builtins" (fn []
+  (assert-true (fn? +) "fn? on builtin")
+  (assert-true (fn? (fn [x] x)) "fn? on closure")))
+
+;; === pr-str ===
+
+(register-test "pr-str" (fn []
+  (assert-true (string? (pr-str "hello")) "pr-str returns string")
+  (assert-true (string? (pr-str nil)) "pr-str on nil")
+  (assert-true (string? (pr-str 42)) "pr-str on number")
+  (assert-true (string? (pr-str [1 2])) "pr-str on vector")
+  (assert-true (string? (pr-str {:a 1})) "pr-str on map")))
+
+;; === namespace ===
+
+(register-test "namespace" (fn []
+  (assert-true (nil? (namespace :foo)) "namespace on simple keyword")))
+
+;; === symbol ===
+
+(register-test "symbol function" (fn []
+  (let [s (symbol "foo")]
+    (assert-true (symbol? s) "symbol creates symbol")
+    (assert-true (= (name s) "foo") "symbol name correct"))))
+
+;; === identical? ===
+
+(register-test "identical?" (fn []
+  (assert-true (identical? :a :a) "identical keywords")
+  (assert-true (not (identical? [1] [1])) "non-identical vectors")))
+
+;; === resolve ===
+
+(register-test "resolve" (fn []
+  (assert-true (not (nil? (resolve (quote map)))) "resolve finds map")
+  (assert-true (nil? (resolve (quote zzz-undefined))) "resolve nil for undefined")
+  (assert-true (not (nil? (resolve :map))) "resolve via keyword")))
+
+;; === fn-args ===
+
+(register-test "fn-args" (fn []
+  (let [args (fn-args +)]
+    (assert-true (vector? args) "fn-args returns vector"))
+  (let [args (fn-args (fn [x y] nil))]
+    (assert-true (vector? args) "fn-args on closure"))))
+
+;; === empty? branches ===
+
+(register-test "empty? on map" (fn []
+  (assert-true (empty? {}) "empty map")
+  (assert-true (not (empty? {:a 1})) "non-empty map")))
+
+(register-test "empty? on set" (fn []
+  (assert-true (empty? #{}) "empty set")
+  (assert-true (not (empty? #{1})) "non-empty set")))
+
+(register-test "empty? on string" (fn []
+  (assert-true (empty? "") "empty string")
+  (assert-true (not (empty? "x")) "non-empty string")))
+
+(register-test "empty? on nil" (fn []
+  (assert-true (empty? nil) "nil is empty")))
+
+;; === count on nil ===
+
+(register-test "count on nil" (fn []
+  (assert-true (= 0 (count nil)) "count nil is 0")))
+
+(register-test "count on string" (fn []
+  (assert-true (= 3 (count "abc")) "count string")))
+
+;; === first/rest/next/last on edge cases ===
+
+(register-test "first on empty vector" (fn []
+  (assert-true (nil? (first [])) "first empty vector")))
+
+(register-test "first on nil" (fn []
+  (assert-true (nil? (first nil)) "first nil")))
+
+(register-test "rest on nil" (fn []
+  (assert-true (nil? (rest nil)) "rest nil")))
+
+(register-test "next on nil" (fn []
+  (assert-true (nil? (next nil)) "next nil")))
+
+(register-test "last on empty vector" (fn []
+  (assert-true (nil? (last [])) "last empty vector")))
+
+(register-test "last on nil" (fn []
+  (assert-true (nil? (last nil)) "last nil")))
+
+;; === get edge cases ===
+
+(register-test "get on set" (fn []
+  (assert-true (= 1 (get #{1 2 3} 1)) "get on set hit")
+  (assert-true (nil? (get #{1 2 3} 99)) "get on set miss")
+  (assert-true (= "default" (get #{1 2 3} 99 "default")) "get on set miss with default")))
+
+(register-test "get on vector OOB with default" (fn []
+  (assert-true (= "x" (get [1 2] 99 "x")) "get vector OOB returns default")))
+
+(register-test "get on nil" (fn []
+  (assert-true (nil? (get nil :a)) "get on nil")))
+
+;; === conj edge cases ===
+
+(register-test "conj onto nil" (fn []
+  (let [result (conj nil 1)]
+    (assert-true (not (nil? result)) "conj nil produces value"))))
+
+(register-test "conj onto map with vector pair" (fn []
+  (let [result (conj {:a 1} [:b 2])]
+    (assert-true (= 2 (get result :b)) "conj map with [k v]"))))
+
+;; === dissoc edge cases ===
+
+(register-test "dissoc nil" (fn []
+  (assert-true (nil? (dissoc nil :a)) "dissoc nil returns nil")))
+
+(register-test "dissoc multiple keys" (fn []
+  (let [result (dissoc {:a 1 :b 2 :c 3} :a :c)]
+    (assert-true (= 1 (count result)) "dissoc multiple keys")
+    (assert-true (= 2 (get result :b)) "dissoc keeps remaining"))))
+
+;; === merge with nil ===
+
+(register-test "merge with nil" (fn []
+  (let [result (merge {:a 1} nil {:b 2})]
+    (assert-true (= 1 (get result :a)) "merge skips nil a")
+    (assert-true (= 2 (get result :b)) "merge skips nil b"))))
+
+;; === keys/vals on nil ===
+
+(register-test "keys on nil" (fn []
+  (assert-true (nil? (keys nil)) "keys nil")))
+
+(register-test "vals on nil" (fn []
+  (assert-true (nil? (vals nil)) "vals nil")))
+
+;; === contains? edge cases ===
+
+(register-test "contains? on nil" (fn []
+  (assert-true (not (contains? nil :a)) "contains? nil")))
+
+(register-test "contains? on vector OOB" (fn []
+  (assert-true (not (contains? [1 2] 99)) "contains? vector OOB")))
+
+;; === disj on nil ===
+
+(register-test "disj on nil" (fn []
+  (assert-true (nil? (disj nil 1)) "disj nil")))
+
+;; === vec conversions ===
+
+(register-test "vec passthrough" (fn []
+  (let [v [1 2 3]]
+    (assert-true (= v (vec v)) "vec on vector passthrough"))))
+
+(register-test "vec from set" (fn []
+  (let [v (vec #{1})]
+    (assert-true (vector? v) "vec from set is vector")
+    (assert-true (= 1 (count v)) "vec from set count"))))
+
+;; === set conversions ===
+
+(register-test "set from nil" (fn []
+  (let [s (set nil)]
+    (assert-true (set? s) "set from nil is set")
+    (assert-true (= 0 (count s)) "set from nil is empty"))))
+
+(register-test "set passthrough" (fn []
+  (let [s #{1 2}]
+    (assert-true (= s (set s)) "set passthrough"))))
+
+;; === name on symbol ===
+
+(register-test "name on symbol" (fn []
+  (assert-true (= "foo" (name (quote foo))) "name on symbol")))
+
+;; === keyword conversions ===
+
+(register-test "keyword from keyword" (fn []
+  (assert-true (= :foo (keyword :foo)) "keyword passthrough")))
+
+(register-test "keyword from symbol" (fn []
+  (assert-true (= :foo (keyword (quote foo))) "keyword from symbol")))
+
+;; === = edge cases ===
+
+(register-test "= with zero args" (fn []
+  (assert-true (=) "= with no args is true")))
+
+(register-test "= with three args" (fn []
+  (assert-true (= 1 1 1) "= three equal")
+  (assert-true (not (= 1 1 2)) "= three not all equal")))
+
+(register-test "= on sets" (fn []
+  (assert-true (= #{1 2} #{1 2}) "set equality")
+  (assert-true (not (= #{1 2} #{1 3})) "set inequality")))
+
+(register-test "not= equal case" (fn []
+  (assert-true (not (not= 1 1)) "not= returns false for equal")))
+
+;; === max/min single arg ===
+
+(register-test "max single arg" (fn []
+  (assert-true (= 5 (max 5)) "max single")))
+
+(register-test "min single arg" (fn []
+  (assert-true (= 5 (min 5)) "min single")))
+
+;; === apply with DjVector spread ===
+
+(register-test "apply with vector last arg" (fn []
+  (assert-true (= 6 (apply + [1 2 3])) "apply spread vector")))
+
+(register-test "apply with nil last arg" (fn []
+  (assert-true (= 0 (apply + 0 nil)) "apply nil last arg")))
+
+(register-test "apply with middle args" (fn []
+  (assert-true (= 10 (apply + 1 2 [3 4])) "apply middle + spread")))
+
+;; === reverse on nil ===
+
+(register-test "reverse nil" (fn []
+  (assert-true (nil? (reverse nil)) "reverse nil")))
+
+(register-test "reverse string" (fn []
+  (assert-true (= "cba" (reverse "abc")) "reverse string")))
+
+;; === concat edge cases ===
+
+(register-test "concat with nil" (fn []
+  (assert-true (= [1 2] (concat [1 2] nil)) "concat with nil")))
+
+(register-test "concat empties" (fn []
+  (assert-true (= [] (concat [] [])) "concat empties")))
+
+;; === into edge cases ===
+
+(register-test "into nil source" (fn []
+  (assert-true (= [1] (into [1] nil)) "into nil source")))
+
+(register-test "into set target" (fn []
+  (let [result (into #{1} [2 3])]
+    (assert-true (set? result) "into set target is set")
+    (assert-true (= 3 (count result)) "into set target count"))))
+
+;; === find edge cases ===
+
+(register-test "find on nil" (fn []
+  (assert-true (nil? (find nil :a)) "find nil")))
+
+;; === merge-with edge cases ===
+
+(register-test "merge-with nil in list" (fn []
+  (let [result (merge-with + {:a 1} nil {:a 2})]
+    (assert-true (= 3 (get result :a)) "merge-with skips nil"))))
+
+(register-test "merge-with no overlap" (fn []
+  (let [result (merge-with + {:a 1} {:b 2})]
+    (assert-true (= 1 (get result :a)) "merge-with keeps a")
+    (assert-true (= 2 (get result :b)) "merge-with adds b"))))
+
+;; === int/double passthrough ===
+
+(register-test "int passthrough" (fn []
+  (assert-true (= 42 (int 42)) "int passthrough")))
+
+(register-test "double passthrough" (fn []
+  (assert-true (= 3.14 (double 3.14)) "double passthrough")))
+
+;; === select-keys nil ===
+
+(register-test "select-keys nil map" (fn []
+  (assert-true (= {} (select-keys nil [:a])) "select-keys nil")))
+
+;; === string-contains? branches ===
+
+(register-test "string-contains? false" (fn []
+  (assert-true (not (string-contains? "hello" "xyz")) "string-contains? no match")))
+
+(register-test "string-contains? non-string" (fn []
+  (assert-true (not (string-contains? 42 "x")) "string-contains? int first")
+  (assert-true (not (string-contains? "x" 42)) "string-contains? int second")))
+
+;; === str edge cases ===
+
+(register-test "str on various types" (fn []
+  (assert-true (string? (str [1 2])) "str on vector")
+  (assert-true (string? (str {:a 1})) "str on map")
+  (assert-true (string? (str #{1})) "str on set")
+  (assert-true (= "" (str nil)) "str on nil")))
+
+;; === DjKeyword callable on set ===
+
+(register-test "keyword callable on set" (fn []
+  (assert-true (= :a (:a #{:a :b})) "keyword on set hit")
+  (assert-true (nil? (:z #{:a :b})) "keyword on set miss")))
+
+;; === DjHashMap callable with default ===
+
+(register-test "map callable with default" (fn []
+  (assert-true (= "x" ({:a 1} :z "x")) "map callable with default")))
+
+;; === DjHashSet literal evaluation ===
+
+(register-test "set literal with expressions" (fn []
+  (let [s #{(+ 1 2) (+ 3 4)}]
+    (assert-true (contains? s 3) "set literal evals expressions 3")
+    (assert-true (contains? s 7) "set literal evals expressions 7"))))
+
+;; === Callable dispatch edge: non-sym in fn position ===
+
+(register-test "computed function position" (fn []
+  (assert-true (= 3 ((if true + -) 1 2)) "computed fn position")))

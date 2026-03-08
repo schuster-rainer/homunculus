@@ -1,4 +1,6 @@
-# CLAUDE.md — FlutterLisp
+# CLAUDE.md — Homunculus
+
+ALLWAYS 100% BRANCH COVERAGE, TDD FIRST
 
 ## What This Is
 
