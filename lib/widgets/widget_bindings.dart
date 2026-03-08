@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../engine/donjure/types.dart';
 import '../engine/lisp_engine.dart';
 
 // ============================================================
@@ -148,6 +149,8 @@ class Coerce {
   /// Extract keyword name from a keyword arg, or null if not a keyword.
   static String? _keywordName(dynamic a) {
     if (a is String && a.startsWith(':')) return a.substring(1);
+    // DjKeyword from Donjure engine
+    if (a is DjKeyword) return a.name;
     // Sym from nukata engine — has a .name property
     if (a.runtimeType.toString() == 'Sym') {
       final name = (a as dynamic).name as String;

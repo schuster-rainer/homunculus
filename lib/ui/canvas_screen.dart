@@ -12,8 +12,15 @@ import 'theme.dart';
 /// with Matrix rain background and a retrowave chat panel.
 class CanvasScreen extends StatefulWidget {
   final EvalBridge bridge;
+  final String engineName;
+  final VoidCallback? onSwitchEngine;
 
-  const CanvasScreen({super.key, required this.bridge});
+  const CanvasScreen({
+    super.key,
+    required this.bridge,
+    this.engineName = 'nukata',
+    this.onSwitchEngine,
+  });
 
   @override
   State<CanvasScreen> createState() => _CanvasScreenState();
@@ -118,6 +125,10 @@ class _CanvasScreenState extends State<CanvasScreen> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (widget.onSwitchEngine != null)
+                  _buildEngineToggle(colors),
+                if (widget.onSwitchEngine != null)
+                  const SizedBox(width: 8),
                 _buildInspectorToggle(colors),
                 const SizedBox(width: 8),
                 _buildModeToggle(colors),
@@ -181,6 +192,50 @@ class _CanvasScreenState extends State<CanvasScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildEngineToggle(HomunculusColors colors) {
+    final isDonjure = widget.engineName == 'donjure';
+    return GestureDetector(
+      onTap: widget.onSwitchEngine,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: colors.panelBg.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: (isDonjure ? colors.accentTertiary : colors.mutedText)
+                .withValues(alpha: 0.3),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isDonjure ? Icons.auto_awesome : Icons.memory,
+              size: 12,
+              color: isDonjure ? colors.accentTertiary : colors.mutedText,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              widget.engineName.toUpperCase(),
+              style: TextStyle(
+                fontFamily: 'JetBrains Mono',
+                fontFamilyFallback: const [
+                  'SF Mono',
+                  'Fira Code',
+                  'monospace'
+                ],
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 2.0,
+                color: isDonjure ? colors.accentTertiary : colors.mutedText,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
