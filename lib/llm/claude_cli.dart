@@ -36,6 +36,7 @@ class ClaudeErrorEvent extends ClaudeEvent {
 class ClaudeCli {
   final String model;
   final String? systemPrompt;
+  final String Function()? systemPromptBuilder;
   final List<String> mcpConfigs;
 
   Process? _process;
@@ -44,6 +45,7 @@ class ClaudeCli {
   ClaudeCli({
     this.model = 'sonnet',
     this.systemPrompt,
+    this.systemPromptBuilder,
     this.mcpConfigs = const [],
   });
 
@@ -62,8 +64,11 @@ class ClaudeCli {
     final controller = StreamController<ClaudeEvent>();
 
     _run(userMessage, controller).then((_) {
+      debugPrint('[ClaudeCli] Stream completed');
       if (!controller.isClosed) controller.close();
-    }).catchError((e) {
+    }).catchError((e, st) {
+      debugPrint('[ClaudeCli] Error: $e');
+      debugPrint('[ClaudeCli] Stack: $st');
       if (!controller.isClosed) {
         controller.add(ClaudeErrorEvent(e.toString()));
         controller.close();
@@ -77,12 +82,14 @@ class ClaudeCli {
       String userMessage, StreamController<ClaudeEvent> controller) async {
     final args = <String>[
       '--print',
+      '--verbose',
       '--output-format', 'stream-json',
       '--model', model,
     ];
 
-    if (systemPrompt != null) {
-      args.addAll(['--append-system-prompt', systemPrompt!]);
+    final prompt = systemPromptBuilder?.call() ?? systemPrompt;
+    if (prompt != null) {
+      args.addAll(['--append-system-prompt', prompt]);
     }
 
     for (final config in mcpConfigs) {
@@ -95,17 +102,72 @@ class ClaudeCli {
     _running = true;
 
     try {
-      _process = await Process.start('claude', args, environment: {
-        // Unset CLAUDECODE to allow nested invocation from Flutter app
-        'CLAUDECODE': '',
-      });
+      // Copy current environment and unset CLAUDECODE to allow
+      // spawning claude from within a Flutter app (which may itself
+      // be running inside Claude Code during development).
+      final env = Map<String, String>.from(Platform.environment);
+      env.remove('CLAUDECODE');
+
+      // Ensure common paths are in PATH — macOS GUI apps have a
+      // restricted PATH that often misses ~/.local/bin, Homebrew, etc.
+      final path = env['PATH'] ?? '';
+      final extraPaths = [
+        '/usr/local/bin',
+        '/opt/homebrew/bin',
+        '${env['HOME'] ?? '/Users/rainer'}/.local/bin',
+      ];
+      for (final p in extraPaths) {
+        if (!path.contains(p)) {
+          env['PATH'] = '$p:$path';
+        }
+      }
+
+      // Resolve the actual binary path
+      final which = await Process.run('which', ['claude'], environment: env);
+      final claudePath = (which.stdout as String).trim();
+      debugPrint('[ClaudeCli] which claude: "$claudePath" (exit ${which.exitCode})');
+      if (which.exitCode != 0) {
+        debugPrint('[ClaudeCli] which stderr: ${which.stderr}');
+      }
+
+      final executable = claudePath.isNotEmpty ? claudePath : 'claude';
+      debugPrint('[ClaudeCli] Starting: $executable ${args.join(' ')}');
+      debugPrint('[ClaudeCli] ENV keys: ${env.keys.where((k) => k.startsWith('CLAUDE') || k == 'PATH' || k == 'HOME').join(', ')}');
+      debugPrint('[ClaudeCli] PATH: ${env['PATH']}');
+
+      _process = await Process.start(executable, args, environment: env);
+      debugPrint('[ClaudeCli] PID: ${_process!.pid}');
+
+      // Close stdin immediately — claude --print doesn't need it,
+      // and leaving it open can cause the process to hang waiting.
+      await _process!.stdin.close();
+      debugPrint('[ClaudeCli] stdin closed');
+
+      // Collect stderr in parallel (don't block stdout reading)
+      final stderrBuffer = StringBuffer();
+      _process!.stderr.transform(utf8.decoder).listen(
+        (chunk) {
+          stderrBuffer.write(chunk);
+          debugPrint('[ClaudeCli] stderr chunk: ${chunk.trimRight()}');
+        },
+        onError: (e) => debugPrint('[ClaudeCli] stderr error: $e'),
+        onDone: () => debugPrint('[ClaudeCli] stderr done'),
+      );
+
+      debugPrint('[ClaudeCli] Waiting for stdout...');
 
       // Parse stdout line by line (each line is a JSON object)
+      int lineCount = 0;
       await for (final line
           in _process!.stdout.transform(utf8.decoder).transform(
                 const LineSplitter(),
               )) {
-        if (controller.isClosed) break;
+        lineCount++;
+        if (controller.isClosed) {
+          debugPrint('[ClaudeCli] Controller closed, stopping read');
+          break;
+        }
+        debugPrint('[ClaudeCli] stdout[$lineCount]: ${line.substring(0, line.length.clamp(0, 300))}');
 
         final event = _parseLine(line);
         if (event != null) {
@@ -113,14 +175,16 @@ class ClaudeCli {
         }
       }
 
-      // Capture stderr for error reporting
-      final stderr =
-          await _process!.stderr.transform(utf8.decoder).join();
-      if (stderr.isNotEmpty) {
-        debugPrint('[ClaudeCli] stderr: $stderr');
-      }
+      debugPrint('[ClaudeCli] stdout done ($lineCount lines)');
 
       final exitCode = await _process!.exitCode;
+      debugPrint('[ClaudeCli] Exit code: $exitCode');
+
+      final stderr = stderrBuffer.toString();
+      if (stderr.isNotEmpty && !controller.isClosed) {
+        controller.add(ClaudeErrorEvent(stderr));
+      }
+
       if (exitCode != 0 && !controller.isClosed) {
         controller
             .add(ClaudeErrorEvent('claude exited with code $exitCode'));
@@ -143,6 +207,7 @@ class ClaudeCli {
     try {
       final json = jsonDecode(line) as Map<String, dynamic>;
       final type = json['type'] as String?;
+      debugPrint('[ClaudeCli] parsed type=$type');
 
       switch (type) {
         case 'content_block_delta':
@@ -157,12 +222,11 @@ class ClaudeCli {
           final result = json['result'] as String? ?? '';
           return ClaudeResultEvent(result);
 
-        // Other types (assistant, message_start, etc.) are ignored
         default:
+          debugPrint('[ClaudeCli] ignored event: $type');
           return null;
       }
     } catch (e) {
-      // Not JSON — could be raw text output
       debugPrint('[ClaudeCli] Non-JSON line: $line');
       return null;
     }
@@ -170,6 +234,7 @@ class ClaudeCli {
 
   /// Kill the running process if any.
   void cancel() {
+    debugPrint('[ClaudeCli] cancel() called, pid=${_process?.pid}');
     _process?.kill();
     _process = null;
     _running = false;

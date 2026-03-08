@@ -131,17 +131,29 @@ class Coerce {
     final named = <String, dynamic>{};
     int i = 0;
     while (i < args.length) {
-      if (i < args.length - 1 &&
-          args[i] is String &&
-          (args[i] as String).startsWith(':')) {
-        named[(args[i] as String).substring(1)] = args[i + 1];
+      final a = args[i];
+      // Keywords can arrive as String ":foo" or as Sym(":foo")
+      final keyName = _keywordName(a);
+      if (keyName != null && i < args.length - 1) {
+        named[keyName] = args[i + 1];
         i += 2;
       } else {
-        positional.add(args[i]);
+        positional.add(a);
         i++;
       }
     }
     return (positional, named);
+  }
+
+  /// Extract keyword name from a keyword arg, or null if not a keyword.
+  static String? _keywordName(dynamic a) {
+    if (a is String && a.startsWith(':')) return a.substring(1);
+    // Sym from nukata engine — has a .name property
+    if (a.runtimeType.toString() == 'Sym') {
+      final name = (a as dynamic).name as String;
+      if (name.startsWith(':')) return name.substring(1);
+    }
+    return null;
   }
 }
 
@@ -492,6 +504,24 @@ void installWidgetBindings(LispEngine engine) {
       scale: Coerce.toDouble(kw['factor']) ?? 1.0,
       child: pos.whereType<Widget>().firstOrNull,
     );
+  });
+
+  // --- Utility functions ---
+
+  engine.defineFunction('str', (args) {
+    return args.map((a) => a?.toString() ?? '').join();
+  });
+
+  engine.defineFunction('string-append', (args) {
+    return args.map((a) => a?.toString() ?? '').join();
+  });
+
+  engine.defineFunction('number->string', (args) {
+    return args.first?.toString() ?? '';
+  });
+
+  engine.defineFunction('string->number', (args) {
+    return num.tryParse(args.first?.toString() ?? '');
   });
 
   // --- LLM-generated bindings below this line ---

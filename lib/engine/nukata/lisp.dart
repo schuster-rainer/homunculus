@@ -602,6 +602,9 @@ class Interp {
         if (x is Arg) {
           return x.getValue(env);
         } else if (x is Sym) {
+          // Keywords (symbols starting with ':') are self-evaluating.
+          if (x.name.startsWith(':'))
+            return x;
           if (globals.containsKey(x))
             return globals[x];
           throw EvalException("void variable", x);

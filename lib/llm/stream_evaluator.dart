@@ -48,29 +48,32 @@ class StreamEvaluator extends ChangeNotifier {
     lastError = null;
     notifyListeners();
 
+    debugPrint('[StreamEval] Sending prompt: $userPrompt');
     final stream = cli.prompt(userPrompt);
 
     await for (final event in stream) {
       switch (event) {
         case ClaudeTextEvent(:final text):
+          debugPrint('[StreamEval] Text chunk: ${text.length} chars');
           _displayBuffer.write(text);
           _feedChars(text);
           notifyListeners();
 
         case ClaudeResultEvent(:final text):
-          // Final result — eval any remaining buffered expression
+          debugPrint('[StreamEval] Result: ${text.length} chars');
           if (_displayBuffer.isEmpty) {
             _displayBuffer.write(text);
           }
-          // Try to eval anything left in the buffer
           await _flushRemaining();
           notifyListeners();
 
         case ClaudeErrorEvent(:final message):
+          debugPrint('[StreamEval] Error: $message');
           lastError = message;
           notifyListeners();
       }
     }
+    debugPrint('[StreamEval] Stream ended');
   }
 
   /// Feed characters into the balanced-paren detector.

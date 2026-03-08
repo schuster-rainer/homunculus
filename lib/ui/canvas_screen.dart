@@ -22,6 +22,45 @@ class _CanvasScreenState extends State<CanvasScreen> {
   late final StreamEvaluator _streamEval;
   bool _chatMode = false; // false = REPL, true = Claude chat
 
+  static const _basePrompt =
+      'You are Homunculus, a Lisp-driven Flutter runtime. '
+      'Use the mcp__homunculus__eval_expression tool to evaluate s-expressions. '
+      'Available bindings: text, column, row, center, padding, container, '
+      'card, button, icon, image, scaffold, stack, wrap, sized-box, '
+      'expanded, align, scroll, list-view, list-tile, divider, spacer, '
+      'text-field, slider, checkbox, switch-widget, icon-button, '
+      'gesture, inkwell, opacity, clip-rrect, rotate, scale, str. '
+      'State: (def! "name" value), (deref "name"), (swap! "name" fn). '
+      'Keyword args: (text "Hello" :size 24 :color "red" :bold true). '
+      'Use (progn ...) to evaluate multiple expressions.';
+
+  String _buildSystemPrompt() {
+    final buf = StringBuffer(_basePrompt);
+    // Append current atom state
+    final atoms = widget.bridge.engine.getEnvironment().entries
+        .where((e) => !e.key.startsWith('*') && !e.key.contains('#'))
+        .where((e) => e.value.startsWith('"') || RegExp(r'^-?\d').hasMatch(e.value))
+        .toList();
+    if (atoms.isNotEmpty) {
+      buf.write('\n\nCurrent state atoms: ');
+      for (final a in atoms) {
+        buf.write('${a.key}=${a.value}, ');
+      }
+    }
+    // Append recent eval history for context
+    final recent = widget.bridge.history
+        .where((e) => !e.isError)
+        .toList();
+    if (recent.isNotEmpty) {
+      final last = recent.length > 3 ? recent.sublist(recent.length - 3) : recent;
+      buf.write('\n\nRecent expressions: ');
+      for (final e in last) {
+        buf.write('${e.input} => ${e.displayResult}; ');
+      }
+    }
+    return buf.toString();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -29,16 +68,7 @@ class _CanvasScreenState extends State<CanvasScreen> {
 
     final cli = ClaudeCli(
       model: 'sonnet',
-      systemPrompt:
-          'You are Homunculus, a Lisp-driven Flutter runtime. '
-          'Respond ONLY with s-expressions. No markdown, no explanation. '
-          'Available bindings: text, column, row, center, padding, container, '
-          'card, button, icon, image, scaffold, stack, wrap, sized-box, '
-          'expanded, align, scroll, list-view, list-tile, divider, spacer, '
-          'text-field, slider, checkbox, switch-widget, icon-button, '
-          'gesture, inkwell, opacity, clip-rrect, rotate, scale. '
-          'State: (def! "name" value), (deref "name"), (swap! "name" fn). '
-          'Keyword args: (text "Hello" :size 24 :color "red" :bold true)',
+      systemPromptBuilder: _buildSystemPrompt,
     );
 
     _streamEval = StreamEvaluator(bridge: widget.bridge, cli: cli);

@@ -18,27 +18,25 @@ uniform float u_time;          // Elapsed seconds (animated)
 
 layout(location = 0) out vec4 frag_color;
 
-// ── Bloom: 13-tap weighted blur on bright pixels ─────────────────
+// ── Bloom: weighted blur on bright pixels (unrolled, SkSL-safe) ──
+vec3 bloomSample(vec2 uv, vec2 texel, float o, float w, inout float total) {
+    vec2 dx = vec2(o * texel.x, 0.0);
+    vec2 dy = vec2(0.0, o * texel.y);
+    vec3 s = texture(u_content, uv + dx).rgb * w
+           + texture(u_content, uv - dx).rgb * w
+           + texture(u_content, uv + dy).rgb * w
+           + texture(u_content, uv - dy).rgb * w;
+    total += w * 4.0;
+    return s;
+}
+
 vec3 bloom(vec2 uv, vec2 texel) {
-    vec3 sum = vec3(0.0);
     float total = 0.0;
-
-    // Cross pattern + diagonals for organic glow shape
-    const float offsets[5] = float[5](0.0, 1.5, 3.0, 5.0, 7.0);
-    const float weights[5] = float[5](0.25, 0.20, 0.15, 0.08, 0.04);
-
-    for (int i = 0; i < 5; i++) {
-        float w = weights[i];
-        float o = offsets[i];
-        vec2 dx = vec2(o * texel.x, 0.0);
-        vec2 dy = vec2(0.0, o * texel.y);
-
-        sum += texture(u_content, uv + dx).rgb * w;
-        sum += texture(u_content, uv - dx).rgb * w;
-        sum += texture(u_content, uv + dy).rgb * w;
-        sum += texture(u_content, uv - dy).rgb * w;
-        total += w * 4.0;
-    }
+    vec3 sum = bloomSample(uv, texel, 0.0, 0.25, total)
+             + bloomSample(uv, texel, 1.5, 0.20, total)
+             + bloomSample(uv, texel, 3.0, 0.15, total)
+             + bloomSample(uv, texel, 5.0, 0.08, total)
+             + bloomSample(uv, texel, 7.0, 0.04, total);
     sum /= total;
 
     // Only bloom bright pixels (threshold)
