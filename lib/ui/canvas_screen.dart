@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../engine/lisp_engine.dart';
+import '../eval_bridge.dart';
 import 'chat_panel.dart';
 import 'matrix_rain.dart';
 import 'theme.dart';
@@ -8,40 +8,31 @@ import 'theme.dart';
 /// Main screen — renders LLM-generated widgets on the canvas,
 /// with Matrix rain background and a retrowave chat panel.
 class CanvasScreen extends StatefulWidget {
-  final LispEngine engine;
+  final EvalBridge bridge;
 
-  const CanvasScreen({super.key, required this.engine});
+  const CanvasScreen({super.key, required this.bridge});
 
   @override
   State<CanvasScreen> createState() => _CanvasScreenState();
 }
 
 class _CanvasScreenState extends State<CanvasScreen> {
-  Widget? _currentWidget;
-  String? _lastError;
-  final List<_HistoryEntry> _history = [];
+  @override
+  void initState() {
+    super.initState();
+    widget.bridge.addListener(_onBridgeUpdate);
+  }
+
+  @override
+  void dispose() {
+    widget.bridge.removeListener(_onBridgeUpdate);
+    super.dispose();
+  }
+
+  void _onBridgeUpdate() => setState(() {});
 
   Future<void> _onSubmit(String input) async {
-    setState(() {
-      _lastError = null;
-    });
-
-    try {
-      final result = await widget.engine.eval(input);
-      setState(() {
-        if (result is Widget) {
-          _currentWidget = result;
-          _history.add(_HistoryEntry(input, result: 'Widget'));
-        } else {
-          _history.add(_HistoryEntry(input, result: '$result'));
-        }
-      });
-    } catch (e) {
-      setState(() {
-        _lastError = e.toString();
-        _history.add(_HistoryEntry(input, error: _lastError));
-      });
-    }
+    await widget.bridge.eval(input);
   }
 
   @override
@@ -60,16 +51,12 @@ class _CanvasScreenState extends State<CanvasScreen> {
                 // Matrix rain background — subtle
                 Container(
                   color: colors.canvasBg,
-                  child: const MatrixRain(opacity: 0.12),
+                  child: const MatrixRain(opacity: 0.45),
                 ),
                 // Widget content on top
                 _buildCanvas(colors),
                 // Title watermark top-left
-                Positioned(
-                  top: 16,
-                  left: 20,
-                  child: _buildTitle(colors),
-                ),
+                Positioned(top: 16, left: 20, child: _buildTitle(colors)),
               ],
             ),
           ),
@@ -93,12 +80,14 @@ class _CanvasScreenState extends State<CanvasScreen> {
             child: Container(
               color: colors.panelBg,
               child: ChatPanel(
-                history: _history
-                    .map((e) => ChatEntry(
-                          input: e.input,
-                          output: e.result ?? e.error ?? '',
-                          isError: e.error != null,
-                        ))
+                history: widget.bridge.history
+                    .map(
+                      (e) => ChatEntry(
+                        input: e.input,
+                        output: e.displayResult,
+                        isError: e.isError,
+                      ),
+                    )
                     .toList(),
                 onSubmit: _onSubmit,
               ),
@@ -136,12 +125,14 @@ class _CanvasScreenState extends State<CanvasScreen> {
   }
 
   Widget _buildCanvas(HomunculusColors colors) {
-    if (_lastError != null && _currentWidget == null) {
+    final bridge = widget.bridge;
+
+    if (bridge.lastError != null && bridge.currentWidget == null) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            _lastError!,
+            bridge.lastError!,
             style: TextStyle(
               color: colors.errorText,
               fontFamily: 'JetBrains Mono',
@@ -153,8 +144,8 @@ class _CanvasScreenState extends State<CanvasScreen> {
       );
     }
 
-    if (_currentWidget != null) {
-      return _SafeWidgetHost(child: _currentWidget!);
+    if (bridge.currentWidget != null) {
+      return _SafeWidgetHost(child: bridge.currentWidget!);
     }
 
     return Center(
@@ -171,7 +162,7 @@ class _CanvasScreenState extends State<CanvasScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            'type an s-expression below',
+            '(s-express yourself)',
             style: TextStyle(
               fontFamily: 'JetBrains Mono',
               fontFamilyFallback: const ['SF Mono', 'Fira Code', 'monospace'],
@@ -195,11 +186,4 @@ class _SafeWidgetHost extends StatelessWidget {
   Widget build(BuildContext context) {
     return child;
   }
-}
-
-class _HistoryEntry {
-  final String input;
-  final String? result;
-  final String? error;
-  _HistoryEntry(this.input, {this.result, this.error});
 }

@@ -12,10 +12,10 @@ void main() {
 
     // Pump enough frames for engine init (async) to complete.
     // Cannot use pumpAndSettle — the Matrix rain animation never settles.
-    for (int i = 0; i < 10; i++) {
+    for (int i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.text('type an s-expression below'), findsOneWidget);
+    expect(find.text('(s-express yourself)'), findsOneWidget);
     expect(find.text('HOMUNCULUS'), findsOneWidget);
   });
 }

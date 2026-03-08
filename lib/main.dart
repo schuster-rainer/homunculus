@@ -1,6 +1,13 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'engine/nukata/nukata_engine.dart';
+import 'eval_bridge.dart';
+import 'mcp/server.dart';
+import 'persistence/session_store.dart';
 import 'widgets/state_atoms.dart';
 import 'widgets/widget_bindings.dart';
 import 'ui/canvas_screen.dart';
@@ -20,6 +27,9 @@ class HomunculusApp extends StatefulWidget {
 class _HomunculusAppState extends State<HomunculusApp> {
   final _engine = NukataEngine();
   final _atoms = StateAtoms();
+  final _sessionStore = SessionStore();
+  late final EvalBridge _bridge;
+  HomunculusMcpServer? _mcpServer;
   bool _ready = false;
   ThemeMode _themeMode = ThemeMode.dark;
 
@@ -33,6 +43,7 @@ class _HomunculusAppState extends State<HomunculusApp> {
     await _engine.ensureInitialized();
     _atoms.installInto(_engine);
     installWidgetBindings(_engine);
+    _bridge = EvalBridge(_engine);
 
     // Expose theme toggle to the Lisp layer
     _engine.defineFunction('toggle-theme', (args) {
@@ -44,6 +55,50 @@ class _HomunculusAppState extends State<HomunculusApp> {
     });
 
     setState(() => _ready = true);
+
+    // Initialize session store and MCP server (non-blocking).
+    // In test environments path_provider throws MissingPluginException.
+    // Run in a guarded zone so it never surfaces as unhandled.
+    runZonedGuarded(_initServices, (e, _) {
+      debugPrint('[Homunculus] Services init error: $e');
+    });
+  }
+
+  Future<void> _initServices() async {
+    try {
+      final docsDir = await getApplicationDocumentsDirectory();
+      await _sessionStore.init('${docsDir.path}/homunculus');
+      _bridge.attachStore(_sessionStore);
+      await _bridge.replayBoot();
+      await _sessionStore.autoSave();
+    } catch (e) {
+      debugPrint('[Homunculus] path_provider unavailable: $e');
+      return;
+    }
+
+    if (!kReleaseMode) {
+      try {
+        _mcpServer = HomunculusMcpServer(
+          engine: _engine,
+          bridge: _bridge,
+          atoms: _atoms,
+          store: _sessionStore,
+          projectRoot: const String.fromEnvironment(
+            'PROJECT_ROOT',
+            defaultValue: '.',
+          ),
+        );
+        await _mcpServer!.start();
+      } catch (e) {
+        debugPrint('[Homunculus] MCP server failed to start: $e');
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _mcpServer?.stop();
+    super.dispose();
   }
 
   @override
@@ -55,7 +110,7 @@ class _HomunculusAppState extends State<HomunculusApp> {
       theme: HomunculusTheme.light(),
       darkTheme: HomunculusTheme.dark(),
       home: _ready
-          ? CanvasScreen(engine: _engine)
+          ? CanvasScreen(bridge: _bridge)
           : Scaffold(
               body: Center(
                 child: CircularProgressIndicator(
