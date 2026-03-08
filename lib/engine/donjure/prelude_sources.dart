@@ -20,16 +20,31 @@ const String _core = r'''
   (if (map? first-arg)
     (let ((args-vec (car rest-body))
           (fn-body (cdr rest-body))
-          (kw-args (syms-to-keywords args-vec)))
+          (kw-args (syms-to-keywords args-vec))
+          (body-cell (cons 'do fn-body))
+          (calls (extract-calls body-cell))
+          (reads (extract-reads body-cell))
+          (effects (extract-effects body-cell))
+          (is-pure (and (empty? reads) (empty? effects)))
+          (auto-meta (assoc (assoc (assoc (assoc
+            (assoc (hash-map) :args-list kw-args)
+            :calls calls) :reads reads) :effects effects) :pure is-pure)))
       `(do
+         (def ,fname (fn ,args-vec ,@fn-body))
          (swap! *doc-registry* assoc (quote ,fname)
-           (assoc ,first-arg :args-list (quote ,kw-args)))
-         (def ,fname (fn ,args-vec ,@fn-body))))
-    (let ((kw-args (syms-to-keywords first-arg)))
+           (merge ,auto-meta ,first-arg))))
+    (let ((kw-args (syms-to-keywords first-arg))
+          (body-cell (cons 'do rest-body))
+          (calls (extract-calls body-cell))
+          (reads (extract-reads body-cell))
+          (effects (extract-effects body-cell))
+          (is-pure (and (empty? reads) (empty? effects)))
+          (auto-meta (assoc (assoc (assoc (assoc
+            (assoc (hash-map) :args-list kw-args)
+            :calls calls) :reads reads) :effects effects) :pure is-pure)))
       `(do
-         (swap! *doc-registry* assoc (quote ,fname)
-           (hash-map :args-list (quote ,kw-args)))
-         (def ,fname (fn ,first-arg ,@rest-body))))))
+         (def ,fname (fn ,first-arg ,@rest-body))
+         (swap! *doc-registry* assoc (quote ,fname) ,auto-meta)))))
 
 (defmacro when (test &rest body)
   `(if ,test (do ,@body) nil))
@@ -445,14 +460,14 @@ const String _effects = r'''
 (defn effect {:doc "Create an effect descriptor" :tags [:effect :pure]} [type data]
   {:type type :data data})
 
-(defn run-with-effects {:doc "Execute effects by dispatching to handler map" :tags [:effect]} [effects handlers]
-  (loop [idx 0]
-    (when (not (= idx (count effects)))
+(defn run-with-effects {:doc "Execute effects by dispatching to handler map, returns vector of handler results" :tags [:effect]} [effects handlers]
+  (loop [idx 0 results []]
+    (if (= idx (count effects))
+      results
       (let [e (nth effects idx)
-            handler (get handlers (:type e))]
-        (when handler
-          (handler (:data e))))
-      (recur (inc idx)))))
+            handler (get handlers (:type e))
+            result (if handler (handler (:data e)) nil)]
+        (recur (inc idx) (conj results result))))))
 
 (defn test-effects {:doc "Assert on collected effects without executing them" :tags [:effect :testing :pure]} [effects pred]
   (pred effects))
@@ -588,4 +603,45 @@ const String _specs = r'''
             (let [result (deref errors)]
               (if (empty? result) nil result)))
           nil)))))
+
+;; ── Instrumentation ──
+
+(def *original-fns* (atom {}))
+
+(defn instrument* [fname]
+  (let [meta-map (get (deref *doc-registry*) fname)
+        spec-in-key (get meta-map :spec-in)
+        spec-out-key (get meta-map :spec-out)
+        original (resolve fname)]
+    (when (nil? original)
+      (throw (str "Cannot instrument undefined: " fname)))
+    (when (and (nil? spec-in-key) (nil? spec-out-key))
+      (throw (str "No :spec-in or :spec-out for " fname)))
+    (swap! *original-fns* assoc fname original)
+    (redef! fname
+      (fn [& args]
+        (when spec-in-key
+          (let [errors (explain spec-in-key (first args))]
+            (when (not (nil? errors))
+              (throw (str "spec-in failed for " fname ": " (pr-str errors))))))
+        (let [result (apply original args)]
+          (when spec-out-key
+            (let [errors (explain spec-out-key result)]
+              (when (not (nil? errors))
+                (throw (str "spec-out failed for " fname ": " (pr-str errors))))))
+          result)))
+    :instrumented))
+
+(defmacro instrument (fname)
+  `(instrument* (quote ,fname)))
+
+(defn unstrument* [fname]
+  (let [orig (get (deref *original-fns*) fname)]
+    (when (not (nil? orig))
+      (redef! fname orig)
+      (swap! *original-fns* dissoc fname))
+    :unstrumented))
+
+(defmacro unstrument (fname)
+  `(unstrument* (quote ,fname)))
 ''';

@@ -1,0 +1,62 @@
+;; Tests for Structured Docs Level 2 — auto-derived metadata
+;; defn should auto-derive :calls, :reads, :effects, :pure from the body AST.
+
+(register-test "auto-derives :calls from body" (fn []
+  (do
+    (defn greet-many [names]
+      (map (fn [n] (str "Hello, " n)) names))
+    (let [d (doc greet-many)]
+      (assert-true (vector? (:calls d)) "calls is a vector")
+      (assert-true (some (fn [x] (= x :map)) (:calls d)) "calls includes :map")
+      (assert-true (some (fn [x] (= x :str)) (:calls d)) "calls includes :str")))))
+
+(register-test "auto-derives :pure true when no reads/effects" (fn []
+  (do
+    (defn pure-add [x y] (+ x y))
+    (let [d (doc pure-add)]
+      (assert-true (= true (:pure d)) "pure-add is pure")))))
+
+(register-test "auto-derives :pure false when reads atom" (fn []
+  (do
+    (def counter (atom 0))
+    (defn get-counter [] (deref counter))
+    (let [d (doc get-counter)]
+      (assert-true (not (:pure d)) "get-counter is not pure")
+      (assert-true (vector? (:reads d)) "reads is a vector")
+      (assert-true (some (fn [x] (= x :counter)) (:reads d)) "reads includes :counter")))))
+
+(register-test "auto-derives :effects from effect calls" (fn []
+  (do
+    (defn create-order [user]
+      (do-effects
+        (effect :db/insert {:table :orders})
+        (effect :email/send {:to "x"})))
+    (let [d (doc create-order)]
+      (assert-true (vector? (:effects d)) "effects is a vector")
+      (assert-true (some (fn [x] (= x :db/insert)) (:effects d)) "has :db/insert")
+      (assert-true (some (fn [x] (= x :email/send)) (:effects d)) "has :email/send")
+      (assert-true (not (:pure d)) "not pure with effects")))))
+
+(register-test "manual metadata overrides auto-derived" (fn []
+  (do
+    (defn doc-fn {:doc "Custom doc" :pure false} [x] (+ x 1))
+    (let [d (doc doc-fn)]
+      (assert-true (= "Custom doc" (:doc d)) "manual :doc preserved")
+      ;; Manual :pure overrides auto-derived
+      (assert-true (= false (:pure d)) "manual :pure preserved")))))
+
+(register-test "no calls produces empty vector" (fn []
+  (do
+    (defn const-fn [] 42)
+    (let [d (doc const-fn)]
+      (assert-true (= [] (:calls d)) "no calls")
+      (assert-true (= [] (:reads d)) "no reads")
+      (assert-true (= [] (:effects d)) "no effects")
+      (assert-true (= true (:pure d)) "const is pure")))))
+
+(register-test "find-doc by :pure true" (fn []
+  (do
+    (defn pure-double [x] (* x 2))
+    (let [results (find-doc {:pure true})]
+      (assert-true (some (fn [x] (= x 'pure-double)) results)
+        "find-doc finds pure functions")))))

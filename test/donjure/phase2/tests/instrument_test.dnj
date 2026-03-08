@@ -1,0 +1,52 @@
+;; Tests for gradual spec instrumentation — spec-in/spec-out validation
+;; Happy paths only — error paths tested in Dart (coverage_test.dart)
+
+(register-test "instrument validates spec-in accepts valid" (fn []
+  (do
+    (def-spec :test/inst-pos pos?)
+    (defn inc-pos {:spec-in :test/inst-pos} [x] (inc x))
+    (instrument inc-pos)
+    (assert-true (= 2 (inc-pos 1)) "instrumented accepts valid")
+    (unstrument inc-pos))))
+
+(register-test "instrument validates spec-out accepts valid" (fn []
+  (do
+    (def-spec :test/inst-pos2 pos?)
+    (defn safe-inc {:spec-out :test/inst-pos2} [x] (inc x))
+    (instrument safe-inc)
+    (assert-true (= 2 (safe-inc 1)) "valid output passes")
+    (unstrument safe-inc))))
+
+(register-test "instrument with map spec-in valid" (fn []
+  (do
+    (def-spec :test/inst-user {:name string? :age pos?})
+    (defn process-user {:spec-in :test/inst-user} [user]
+      (assoc user :processed true))
+    (instrument process-user)
+    (let [result (process-user {:name "Alice" :age 30})]
+      (assert-true (= true (:processed result)) "valid user processed"))
+    (unstrument process-user))))
+
+(register-test "unstrument restores original behavior" (fn []
+  (do
+    (def-spec :test/inst-pos3 pos?)
+    (defn inc-test3 {:spec-in :test/inst-pos3} [x] (inc x))
+    ;; Before instrument: no validation
+    (assert-true (= 0 (inc-test3 -1)) "uninstrumented passes anything")
+    (instrument inc-test3)
+    ;; After instrument: validation active (valid input works)
+    (assert-true (= 2 (inc-test3 1)) "instrumented valid")
+    ;; Unstrument
+    (unstrument inc-test3)
+    ;; Back to no validation
+    (assert-true (= 0 (inc-test3 -1)) "unstrumented passes again"))))
+
+(register-test "instrument with both spec-in and spec-out" (fn []
+  (do
+    (def-spec :test/inst-num number?)
+    (def-spec :test/inst-str string?)
+    (defn num-to-str {:spec-in :test/inst-num :spec-out :test/inst-str} [x]
+      (str x))
+    (instrument num-to-str)
+    (assert-true (= "42" (num-to-str 42)) "both specs pass")
+    (unstrument num-to-str))))

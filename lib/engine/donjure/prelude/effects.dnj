@@ -12,14 +12,14 @@
 ;; Since defmacro with varargs collection is complex,
 ;; we use a Dart-level variadic function.
 
-(defn run-with-effects {:doc "Execute effects by dispatching to handler map" :tags [:effect]} [effects handlers]
-  (loop [idx 0]
-    (when (not (= idx (count effects)))
+(defn run-with-effects {:doc "Execute effects by dispatching to handler map, returns vector of handler results" :tags [:effect]} [effects handlers]
+  (loop [idx 0 results []]
+    (if (= idx (count effects))
+      results
       (let [e (nth effects idx)
-            handler (get handlers (:type e))]
-        (when handler
-          (handler (:data e))))
-      (recur (inc idx)))))
+            handler (get handlers (:type e))
+            result (if handler (handler (:data e)) nil)]
+        (recur (inc idx) (conj results result))))))
 
 (defn test-effects {:doc "Assert on collected effects without executing them" :tags [:effect :testing :pure]} [effects pred]
   (pred effects))

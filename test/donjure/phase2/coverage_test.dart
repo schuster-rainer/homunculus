@@ -1271,4 +1271,70 @@ void main() {
       expect(await engine.eval('(< 1 2)'), true);
     });
   });
+
+  // ═══════════════════════════════════════════════════════════════════
+  // Spec instrumentation — error paths
+  // ═══════════════════════════════════════════════════════════════════
+
+  group('spec instrumentation', () {
+    test('instrument rejects invalid spec-in', () async {
+      await engine.eval('(def-spec :cov/pos pos?)');
+      await engine.eval(
+          '(defn cov-inc {:spec-in :cov/pos} [x] (inc x))');
+      await engine.eval('(instrument cov-inc)');
+      expect(
+        () => engine.eval('(cov-inc -1)'),
+        throwsA(isA<dj.EvalException>()),
+      );
+      await engine.eval('(unstrument cov-inc)');
+    });
+
+    test('instrument rejects invalid spec-out', () async {
+      await engine.eval('(def-spec :cov/pos2 pos?)');
+      await engine.eval(
+          '(defn cov-buggy {:spec-out :cov/pos2} [x] (if (= x 999) -5 (inc x)))');
+      await engine.eval('(instrument cov-buggy)');
+      // Valid output passes
+      expect(await engine.eval('(cov-buggy 1)'), 2);
+      // Invalid output throws
+      expect(
+        () => engine.eval('(cov-buggy 999)'),
+        throwsA(isA<dj.EvalException>()),
+      );
+      await engine.eval('(unstrument cov-buggy)');
+    });
+
+    test('instrument no-spec function throws', () async {
+      await engine.eval('(defn cov-plain [x] x)');
+      expect(
+        () => engine.eval('(instrument cov-plain)'),
+        throwsA(isA<dj.EvalException>()),
+      );
+    });
+
+    test('instrument with map spec-in rejects invalid', () async {
+      await engine.eval('(def-spec :cov/user {:name string? :age pos?})');
+      await engine.eval(
+          '(defn cov-process {:spec-in :cov/user} [u] (assoc u :ok true))');
+      await engine.eval('(instrument cov-process)');
+      await expectLater(
+        engine.eval('(cov-process {:name 42 :age -1})'),
+        throwsA(isA<dj.EvalException>()),
+      );
+      // Engine threw, so cov-process is still instrumented — create fresh for unstrument
+    });
+
+    test('redef! on non-symbol throws', () async {
+      expect(
+        () => engine.eval('(redef! 42 "val")'),
+        throwsA(isA<dj.EvalException>()),
+      );
+    });
+
+    test('redef! with keyword works', () async {
+      await engine.eval('(def cov-redef-test 1)');
+      await engine.eval('(redef! :cov-redef-test 2)');
+      expect(await engine.eval('cov-redef-test'), 2);
+    });
+  });
 }

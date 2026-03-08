@@ -884,6 +884,54 @@ void registerCorePrimitives(Interp interp) {
   def("throw", 1, (List a) {
     throw EvalException(a[0]?.toString() ?? "nil", a[0]);
   });
+
+  // ── Spec instrumentation ──────────────────────────────────────────
+
+  /// (redef! 'sym value) — rebind a global symbol to a new value.
+  /// Used by instrument/unstrument to swap function definitions.
+  def("redef!", 2, (List a) {
+    var sym = a[0];
+    if (sym is Sym) {
+      interp.globals[sym] = a[1];
+      return a[1];
+    }
+    if (sym is DjKeyword) {
+      interp.globals[Sym(sym.name)] = a[1];
+      return a[1];
+    }
+    throw EvalException("redef! expects a symbol", a[0]);
+  });
+
+  // ── AST analysis for Structured Docs Level 2 ─────────────────────
+
+  /// Special forms to exclude from :calls extraction.
+  final specialForms = <String>{
+    'quote', 'if', 'do', 'let', 'loop', 'fn', 'lambda', 'defn', 'defmacro',
+    'cond', 'when', 'when-not', 'when-let', 'if-let', 'and', 'or',
+    '->', '->>', 'as->', 'some->', 'def', 'setq', 'recur', 'cond%',
+    'doseq', 'dotimes',
+  };
+
+  /// (extract-calls expr) — walk Cell tree, return vector of called function keywords.
+  def("extract-calls", 1, (List a) {
+    final calls = <String>{};
+    _extractCalls(a[0], calls, specialForms);
+    return DjVector(calls.map((n) => DjKeyword(n) as Object?).toList());
+  });
+
+  /// (extract-reads expr) — walk Cell tree, find (deref sym) patterns.
+  def("extract-reads", 1, (List a) {
+    final reads = <String>{};
+    _extractReads(a[0], reads);
+    return DjVector(reads.map((n) => DjKeyword(n) as Object?).toList());
+  });
+
+  /// (extract-effects expr) — walk Cell tree, find (effect :type ...) patterns.
+  def("extract-effects", 1, (List a) {
+    final effects = <String>{};
+    _extractEffects(a[0], effects);
+    return DjVector(effects.map((n) => DjKeyword(n) as Object?).toList());
+  });
 }
 
 /// Deep equality for Donjure values.
@@ -894,4 +942,57 @@ bool _djEquals(Object? a, Object? b) {
   if (a is DjHashMap && b is DjHashMap) return a == b;
   if (a is DjHashSet && b is DjHashSet) return a == b;
   return a == b;
+}
+
+/// Walk a Cell tree, collecting called function names (Sym at car position).
+void _extractCalls(Object? expr, Set<String> calls, Set<String> specialForms) {
+  if (expr is Cell) {
+    final car = expr.car;
+    if (car is Sym && !specialForms.contains(car.name)) {
+      calls.add(car.name);
+    }
+    // Recurse into car (for nested forms) and cdr (rest of list)
+    _extractCalls(car, calls, specialForms);
+    _extractCalls(expr.cdr, calls, specialForms);
+  } else if (expr is DjVector) {
+    for (int i = 0; i < expr.length; i++) {
+      _extractCalls(expr[i], calls, specialForms);
+    }
+  }
+}
+
+/// Walk a Cell tree, finding (deref sym) patterns → atom reads.
+void _extractReads(Object? expr, Set<String> reads) {
+  if (expr is Cell) {
+    final car = expr.car;
+    // Match (deref sym) pattern
+    if (car is Sym && car.name == 'deref' && expr.cdr is Cell) {
+      final arg = (expr.cdr as Cell).car;
+      if (arg is Sym) reads.add(arg.name);
+    }
+    _extractReads(car, reads);
+    _extractReads(expr.cdr, reads);
+  } else if (expr is DjVector) {
+    for (int i = 0; i < expr.length; i++) {
+      _extractReads(expr[i], reads);
+    }
+  }
+}
+
+/// Walk a Cell tree, finding (effect :type ...) patterns → effect types.
+void _extractEffects(Object? expr, Set<String> effects) {
+  if (expr is Cell) {
+    final car = expr.car;
+    // Match (effect :type ...) pattern
+    if (car is Sym && car.name == 'effect' && expr.cdr is Cell) {
+      final arg = (expr.cdr as Cell).car;
+      if (arg is DjKeyword) effects.add(arg.qualifiedName);
+    }
+    _extractEffects(car, effects);
+    _extractEffects(expr.cdr, effects);
+  } else if (expr is DjVector) {
+    for (int i = 0; i < expr.length; i++) {
+      _extractEffects(expr[i], effects);
+    }
+  }
 }

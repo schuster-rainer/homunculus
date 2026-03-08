@@ -282,13 +282,14 @@ Effects separate WHAT code wants from HOW it executes.
 |----------|-------|-------------|
 | `effect` | `(effect :http/get {:url "..."})` | Create effect descriptor (data, not action) |
 | `do-effects` | `(do-effects (effect :a {}) (effect :b {}))` | Collect effects into vector |
-| `run-with-effects` | `(run-with-effects effs handlers)` | Execute with handler map |
+| `run-with-effects` | `(run-with-effects effs handlers)` | Execute with handler map, returns results vector |
 | `test-effects` | `(test-effects effs pred)` | Assert on effects without executing |
 
 ```clojure
-;; Production
-(run-with-effects effects
-  {:db/insert real-insert :email/send real-send})
+;; Production — handlers return values
+(let [results (run-with-effects effects
+                {:db/insert real-insert :email/send real-send})]
+  (nth results 0))  ;; first handler's return value
 
 ;; Testing — no IO
 (test-effects effects
@@ -297,8 +298,8 @@ Effects separate WHAT code wants from HOW it executes.
 
 ## Structured Docs
 
-Docs as queryable data. Level 1 (manual metadata) is fully implemented.
-All prelude functions and macros are documented.
+Docs as queryable data. Level 1 (manual metadata) and Level 2 (auto-derived) are implemented.
+All prelude functions and macros are documented. `defn` auto-derives `:calls`, `:reads`, `:effects`, `:pure`.
 
 | Function | Usage | Description |
 |----------|-------|-------------|
@@ -318,6 +319,10 @@ All prelude functions and macros are documented.
 | `:examples` | vector | Example strings |
 | `:tags` | vector | Keywords like `:pure :sequence :collection` |
 | `:see-also` | vector | Related function keywords `[:filter :remove]` |
+| `:calls` | vector | Auto-derived: functions called in body |
+| `:reads` | vector | Auto-derived: atoms deref'd in body |
+| `:effects` | vector | Auto-derived: effect types used in body |
+| `:pure` | boolean | Auto-derived: true if no reads and no effects |
 
 ### Usage
 
@@ -358,6 +363,25 @@ All prelude functions and macros are documented.
 - Macros don't go through `defn` — their docs are registered manually via
   `(swap! *doc-registry* assoc (quote when) {:doc "..."})`.
 - `defn` without explicit metadata still registers `:args-list`.
+- Level 2 auto-derived fields (`:calls`, `:reads`, `:effects`, `:pure`) are computed at definition time via static AST walking.
+- Manual metadata overrides auto-derived (merge order: auto first, manual second).
+
+### Level 2: Auto-Derived (cannot lie)
+
+```clojure
+(defn process-users [users]
+  (into [] (filter :active (map :name users))))
+
+(doc process-users)
+;; → {:args-list [:users]
+;;    :calls [:into :filter :map]
+;;    :reads []
+;;    :effects []
+;;    :pure true}
+
+;; Search by purity
+(find-doc {:pure true})  ;; → all pure functions
+```
 
 ## Gradual Specs
 
@@ -369,11 +393,24 @@ Validate at boundaries. Errors say WHAT is wrong, not just THAT.
 | `valid?` | `(valid? :user {:name "Alice" :age 30})` | Check against spec |
 | `explain` | `(explain :user {:name 42 :age -1})` | Detailed error list |
 | `coll-of` | `(def-spec :nums (coll-of number?))` | Collection spec |
+| `instrument` | `(instrument my-fn)` | Enable spec-in/spec-out validation |
+| `unstrument` | `(unstrument my-fn)` | Disable validation, restore original |
 
 ```clojure
-(explain :user {:name 42 :age -1})
-;; → [{:key :name :predicate "string?" :got 42}
-;;    {:key :age :predicate "pos?" :got -1}]
+(def-spec :user {:name string? :age pos?})
+
+(defn process-user
+  {:spec-in :user :spec-out :user}
+  [user]
+  (assoc user :processed true))
+
+;; Opt-in validation
+(instrument process-user)
+(process-user {:name 42 :age -1})
+;; → throws: "spec-in failed for process-user: [{:key :name ...} {:key :age ...}]"
+
+;; Disable validation
+(unstrument process-user)
 ```
 
 ## Type Coercion
