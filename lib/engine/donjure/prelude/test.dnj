@@ -1,0 +1,41 @@
+;; Donjure test framework — self-hosted
+;; Uses: def, fn, do, if, let, atom, deref, reset!, swap!, conj, =, str, println
+
+;; Test registry and results
+(def *tests* (atom []))
+(def *results* (atom {:pass 0 :fail 0 :errors []}))
+(def *current-test* (atom nil))
+
+;; Register a test
+(def register-test (fn [test-name test-fn]
+  (swap! *tests* conj {:name test-name :fn test-fn})))
+
+;; Assert: (assert-true expr "description")
+(def assert-true (fn [expr desc]
+  (if expr
+    (swap! *results* (fn [res]
+      (assoc res :pass (inc (get res :pass)))))
+    (do
+      (swap! *results* (fn [res]
+        (assoc res :fail (inc (get res :fail))
+               :errors (conj (get res :errors) (str "FAIL in " desc)))))
+      (println "  FAIL:" desc)))))
+
+;; Run all registered tests
+(def run-all-tests (fn []
+  (reset! *results* {:pass 0 :fail 0 :errors []})
+  (let [all-tests (deref *tests*)]
+    (loop [idx 0]
+      (if (= idx (count all-tests))
+        nil
+        (do
+          (let [entry (nth all-tests idx)
+                tname (get entry :name)
+                tfn (get entry :fn)]
+            (reset! *current-test* tname)
+            (tfn))
+          (recur (inc idx))))))
+  (let [res (deref *results*)]
+    (println "")
+    (println "Results:" (get res :pass) "passed," (get res :fail) "failed")
+    res)))

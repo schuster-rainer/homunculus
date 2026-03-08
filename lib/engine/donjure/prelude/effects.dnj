@@ -1,0 +1,32 @@
+;; Donjure effect system — effects as data
+;; Effects separate WHAT code wants from HOW it executes.
+;; Same code runs in production, test, and replay.
+
+;; (effect type data) → {:type type :data data}
+(defn effect [type data]
+  {:type type :data data})
+
+;; (do-effects & effect-forms) → vector of effect maps
+;; Collects multiple effects into a vector.
+;; Note: implemented as a function taking effect values.
+;; Usage: (do-effects (effect :a {}) (effect :b {}))
+;; Since defmacro with varargs collection is complex,
+;; we use a Dart-level variadic function.
+
+;; (run-with-effects effects handlers)
+;; Executes each effect by looking up its :type in the handlers map.
+;; Unhandled effects are silently skipped.
+(defn run-with-effects [effects handlers]
+  (loop [idx 0]
+    (when (not (= idx (count effects)))
+      (let [e (nth effects idx)
+            handler (get handlers (:type e))]
+        (when handler
+          (handler (:data e))))
+      (recur (inc idx)))))
+
+;; (test-effects effects pred)
+;; Runs pred on the effects vector, returns the result.
+;; For testing: assert on collected effects without executing them.
+(defn test-effects [effects pred]
+  (pred effects))

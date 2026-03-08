@@ -52,6 +52,26 @@ test/
 └── benchmark/
 ```
 
+## Critical Safety Rule: Two Separate Git Repos
+
+```
+SOURCE CODE:  ~/projects/homunculus/.git/       ← your code, GitHub
+APP STATE:    ~/Library/.../homunculus/state/.git/  ← Donjure state, snapshots
+```
+
+Donjure's git persistence writes to the STATE repo ONLY.
+NEVER to the source code repo. These are completely separate
+`.git/` directories with separate histories and separate remotes.
+Even if Donjure crashes or corrupts its state repo, your code is safe.
+
+## Feature Activation
+
+No feature flags. Namespaces are toggles. Not loaded = zero overhead.
+Backend swapping = one namespace alias change. Organic concepts
+(NL syntax, dreams, gravitation) controlled via `donjure/configure`.
+Testing via git worktrees: parallel versions, scored, best merges.
+See SPEC for details.
+
 ## Critical Rule: Test-Driven
 
 **EVERY feature:**
@@ -103,6 +123,7 @@ dart test test/engine/nukata_engine_test.dart  # nukata untouched
 | 30 | 46 | donjure/scene2d | 2D scene graph, sprites, physics, particles |
 | 31 | 48 | donjure/scene3d | 3D scene graph, meshes, cameras, instancing |
 | 32 | — | Unified Vision | Everything connects into Homunculus |
+| **33** | **—** | **donjure/gpu** | **Direct Metal/Vulkan, bypass Impeller, unified write pipeline** |
 
 **Read Donjure-SPEC.md for complete test cases for every phase.**
 
@@ -236,10 +257,19 @@ test('restore completely reverts state', () {
 
 ## What to Implement That No Clojure Has
 
-### Four Revolutionary Core Primitives
+### Seven Core Primitives (+ three in Core-v2)
 
 - **Effect System (Phase 2)** — `(effect :http/get {...})` returns data describing
   a side effect, not executing it. Same code runs in production/test/replay.
+
+- **Structured Docs (Phase 2)** — Docs are data, not strings. Three levels: manual
+  (docstring map), auto-derived (from Knowledge Graph, cannot lie), LLM-generated
+  (from specs + eval). `(doc fn)` returns queryable map of args, calls, reads,
+  effects, purity, provenance. LLM understands functions without reading source.
+
+- **Gradual Specs (Phase 2)** — Not static typing. Specs validate at boundaries.
+  `{:spec-in User :spec-out ProcessedUser}`. Errors say WHAT is wrong, not just
+  THAT something is wrong. Dynamic core stays, strict typing as optional later layer.
 
 - **Content-Addressable Storage (Phase 3)** — Every persistent value has a content
   hash. Snapshot dedup automatic. Diff is O(changed) not O(total).
@@ -301,6 +331,8 @@ test('restore completely reverts state', () {
 - `donjure/scene2d` — 2D scene graph: sprites, collision, physics (defcompute), particles, tilemaps
 - `donjure/scene3d` — 3D scene graph: meshes, cameras, lighting, instanced rendering for 100k+ points
 - Bret Victor mode — time-travel scrub through game/simulation, change constants live, see butterfly effects
+- Unified write pipeline — swap! fans out through transducer sinks: memory, index, WAL, git, agents, network
+- `donjure/gpu` — direct Metal/Vulkan, bypasses Impeller, for compute-heavy graphics (100k+ particles)
 - Auto-dispatch: CPU for <1k elements, GPU for >1k (defcompute)
 
 ## What NOT to Build
@@ -325,6 +357,10 @@ On Apple Silicon with unified memory (48-128GB), LoRA fine-tuning of
   three-tier storage, WAL, structural delta streaming, CoW pages
 - **Donjure-Graphics.md** — Complete graphics stack: defshader, defcompute,
   donjure/render (Impeller direct), scene2d, scene3d, viz, anim, audio
+- **Donjure-Fabric.md** — Transducers as universal computation, distributed
+  Donjure, quantum-verified consensus, unified write pipeline
+- **Donjure-Endgame.md** — Git-native transducers, PEA (beyond ECS),
+  bytecode/JIT, Homunculus OS, full stack replacement, path to AGI substrate
 - **Donjure-CLAUDE.md** — This file. Implementation instructions.
 
 ## Definition of Done
@@ -339,6 +375,9 @@ On Apple Silicon with unified memory (48-128GB), LoRA fine-tuning of
 7. Persistent indexes — sorted-map range <10µs, inverted index <100µs, no SQLite
 8. Knowledge graph — graph/impact and graph/context correct
 9. Effect system — same code runs in production/test/replay
+10. Structured docs — `(doc fn)` returns auto-derived map
+11. Gradual specs — instrumented fns reject bad input with descriptive errors
+12. Provenance — trace any value to its origin
 8. Provenance — trace any value to its origin
 
 ### Platform (Phases 9-14): Flutter + Backend + ML

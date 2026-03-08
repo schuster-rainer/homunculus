@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../lisp_engine.dart';
+import 'core_primitives.dart';
 import 'evaluator.dart' as dj;
+import 'prelude_sources.dart';
 import 'reader.dart';
 
 /// Donjure engine — starts as a nukata copy, evolves into Clojure-inspired.
@@ -32,7 +34,24 @@ Dialect: Donjure (Clojure-inspired, LLM-native).
   Future<void> ensureInitialized() async {
     if (_initialized) return;
     _interp = await dj.makeInterp();
+    registerCorePrimitives(_interp);
+    // Load Donjure prelude files
+    for (final source in preludeSources) {
+      await _evalSource(source);
+    }
     _initialized = true;
+  }
+
+  /// Evaluates a source string through the reader.
+  Future<void> _evalSource(String source) async {
+    final stream = Stream.value(source);
+    final lines = stream.transform(const LineSplitter());
+    final reader = DonjureReader(StreamIterator(lines));
+    for (;;) {
+      final sExp = await reader.read();
+      if (sExp == #EOF) break;
+      _interp.eval(sExp, null);
+    }
   }
 
   @override

@@ -1,0 +1,13 @@
+;; String operation tests
+
+(register-test "str concat" (fn [] (assert-true (= "hello world" (str "hello" " " "world")) "str concat")))
+(register-test "str nil" (fn [] (assert-true (= "" (str nil)) "str nil")))
+(register-test "str number" (fn [] (assert-true (= "42" (str 42)) "str number")))
+(register-test "str keyword" (fn [] (assert-true (= ":foo" (str :foo)) "str keyword")))
+(register-test "str empty" (fn [] (assert-true (= "" (str)) "str empty")))
+(register-test "subs" (fn [] (assert-true (= "llo" (subs "hello" 2)) "subs")))
+(register-test "subs range" (fn [] (assert-true (= "ell" (subs "hello" 1 4)) "subs range")))
+(register-test "name keyword" (fn [] (assert-true (= "foo" (name :foo)) "name keyword")))
+(register-test "name string" (fn [] (assert-true (= "foo" (name "foo")) "name string")))
+(register-test "keyword from string" (fn [] (assert-true (keyword? (keyword "foo")) "keyword from string")))
+(register-test "keyword identity" (fn [] (assert-true (= :foo (keyword "foo")) "keyword identity")))

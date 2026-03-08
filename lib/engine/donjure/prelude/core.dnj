@@ -1,0 +1,121 @@
+;; Donjure core prelude — macros and helpers
+;; Uses defmacro from nukata prelude + Donjure special forms
+
+;; defn — convenience for (def name (fn [...] body))
+;; Supports optional metadata map: (defn name {:doc "..."} [args] body)
+(def *doc-registry* (atom {}))
+
+(defmacro defn (fname first-arg &rest rest-body)
+  (if (map? first-arg)
+    (let ((args-vec (car rest-body))
+          (fn-body (cdr rest-body))
+          (kw-args (syms-to-keywords args-vec)))
+      `(do
+         (swap! *doc-registry* assoc (quote ,fname)
+           (assoc ,first-arg :args-list (quote ,kw-args)))
+         (def ,fname (fn ,args-vec ,@fn-body))))
+    (let ((kw-args (syms-to-keywords first-arg)))
+      `(do
+         (swap! *doc-registry* assoc (quote ,fname)
+           (hash-map :args-list (quote ,kw-args)))
+         (def ,fname (fn ,first-arg ,@rest-body))))))
+
+;; when — (when test body...) → nil if test is falsy
+(defmacro when (test &rest body)
+  `(if ,test (do ,@body) nil))
+
+;; when-not — (when-not test body...)
+(defmacro when-not (test &rest body)
+  `(if ,test nil (do ,@body)))
+
+;; if-let — (if-let [x expr] then else)
+(defmacro if-let (bindings then &rest else-body)
+  (let ((sym (car bindings))
+        (expr (car (cdr bindings))))
+    `(let [,sym ,expr]
+       (if ,sym ,then ,@else-body))))
+
+;; when-let — (when-let [x expr] body...)
+(defmacro when-let (bindings &rest body)
+  (let ((sym (car bindings))
+        (expr (car (cdr bindings))))
+    `(let [,sym ,expr]
+       (when ,sym ,@body))))
+
+;; cond — Clojure-style multi-branch conditional
+;; (cond test1 expr1 test2 expr2 :else default)
+(defmacro cond% (&rest clauses)
+  (if clauses
+    (let ((test (car clauses))
+          (expr (car (cdr clauses)))
+          (remaining (cdr (cdr clauses))))
+      (if (eql test :else)
+        expr
+        `(if ,test ,expr (cond% ,@remaining))))
+    nil))
+
+;; doseq — (doseq [x coll] body...)
+(defmacro doseq (bindings &rest body)
+  (let ((sym (nth bindings 0))
+        (coll-expr (nth bindings 1))
+        (coll-sym (gensym "coll"))
+        (len-sym (gensym "len"))
+        (idx-sym (gensym "idx")))
+    `(let [,coll-sym ,coll-expr
+           ,len-sym (count ,coll-sym)]
+       (loop [,idx-sym 0]
+         (when (not (= ,idx-sym ,len-sym))
+           (let [,sym (nth ,coll-sym ,idx-sym)]
+             ,@body)
+           (recur (inc ,idx-sym)))))))
+
+;; dotimes — (dotimes [i n] body...)
+(defmacro dotimes (bindings &rest body)
+  (let ((sym (nth bindings 0))
+        (n-expr (nth bindings 1))
+        (n-sym (gensym "n")))
+    `(let [,n-sym ,n-expr]
+       (loop [,sym 0]
+         (when (not (= ,sym ,n-sym))
+           ,@body
+           (recur (inc ,sym)))))))
+
+;; -> threading macro (thread-first)
+(defmacro -> (x &rest forms)
+  (if forms
+    (let ((form (car forms))
+          (remaining (cdr forms)))
+      (if (not (list? form))
+        `(-> (,form ,x) ,@remaining)
+        `(-> (,(car form) ,x ,@(cdr form)) ,@remaining)))
+    x))
+
+;; ->> threading macro (thread-last)
+(defmacro ->> (x &rest forms)
+  (if forms
+    (let ((form (car forms))
+          (remaining (cdr forms)))
+      (if (not (list? form))
+        `(->> (,form ,x) ,@remaining)
+        `(->> (,(car form) ,@(cdr form) ,x) ,@remaining)))
+    x))
+
+;; as-> threading macro
+(defmacro as-> (expr sym &rest forms)
+  (if forms
+    (let ((form (car forms))
+          (remaining (cdr forms)))
+      `(let [,sym ,expr]
+         (as-> ,form ,sym ,@remaining)))
+    expr))
+
+;; some-> nil-safe threading
+(defmacro some-> (x &rest forms)
+  (if forms
+    (let ((form (car forms))
+          (remaining (cdr forms))
+          (v-sym (gensym "v")))
+      (if (not (list? form))
+        `(let [,v-sym ,x] (if (nil? ,v-sym) nil (some-> (,form ,v-sym) ,@remaining)))
+        `(let [,v-sym ,x] (if (nil? ,v-sym) nil (some-> (,(car form) ,v-sym ,@(cdr form)) ,@remaining)))))
+    x))

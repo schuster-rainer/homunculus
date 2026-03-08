@@ -11,17 +11,19 @@ time-travelable through Git.
 ## The Stack
 
 ```
-Layer 5:  donjure/scene3d    Meshes, cameras, lighting, instancing
-Layer 4:  donjure/scene2d    Sprites, physics, particles, tilemaps
-Layer 3:  donjure/viz        Charts, graphs, data visualization
-Layer 2:  donjure/anim       Declarative animations as data
-Layer 1:  donjure/render     Layout + paint directly on Impeller
-Layer 0:  defshader          s-expr → GLSL fragment shaders
-Layer 0:  defcompute         s-expr → Metal/Vulkan compute shaders
+Layer 6:  donjure/scene3d    Meshes, cameras, lighting, instancing
+Layer 5:  donjure/scene2d    Sprites, physics, particles, tilemaps
+Layer 4:  donjure/viz        Charts, graphs, data visualization
+Layer 3:  donjure/anim       Declarative animations as data
+Layer 2:  donjure/render     Layout + paint directly on Impeller
+Layer 1:  defshader          s-expr → GLSL fragment shaders
+Layer 1:  defcompute         s-expr → Metal/Vulkan compute shaders
+Layer 0:  donjure/gpu        Direct Metal/Vulkan API (bypasses Impeller)
 
 Each layer uses the ones below it.
 All layers operate on persistent data.
 All layers are time-travelable.
+All layers fed by the unified write pipeline (see Donjure-Fabric.md).
 ```
 
 ---
@@ -301,6 +303,86 @@ Phase 29 (future): (r/text "Hello")   → Donjure paint cmd → Impeller direct
 
 Same s-expression API. Different backend. 2-10x faster for complex UIs.
 ```
+
+### Composable UI: Transducers on UI Data
+
+UI in Donjure is DATA (maps), not objects. This means transducers
+transform UI the same way they transform any other data.
+
+```clojure
+;; A UI element is just a map
+(heading "Hello")
+;; → {:tag :text :content "Hello" :size 28 :bold true :font :display}
+
+;; A theme is a transducer on UI maps
+(def dark-mode
+  (map (fn [node]
+    (cond-> node
+      (:bg node)    (update :bg invert-color)
+      (:color node) (update :color invert-color)))))
+
+(def large-text
+  (map (fn [node]
+    (cond-> node
+      (:size node) (update :size * 1.5)))))
+
+(def phone-layout
+  (map (fn [node]
+    (cond-> node
+      (= (:tag node) :row) (assoc :tag :column)))))
+
+;; Compose with comp — like any transducer
+(deflive ui-pipeline
+  (comp
+    (when* @dark-mode    dark-mode)
+    (when* @large-text   large-text)
+    (when* @phone?       phone-layout)
+    screen-reader))
+
+;; Apply to any UI tree
+(defn user-screen [user]
+  (ui/transform @ui-pipeline
+    (ui/column :padding 16
+      (heading (:name user))
+      (body (:bio user)))))
+```
+
+No CSS. No stylesheet. No :role layer. No separate theming system.
+Theming = transducer composition. Responsive = transducer composition.
+Accessibility = transducer composition. Debug borders = transducer.
+All composable with `comp`. All live via `deflive`.
+
+Semantic naming comes from functions, not from a role system:
+`(heading "Hello")` — the function name IS the semantics,
+the function body IS the visuals. One thing, not two.
+
+### LLM Stream → Transducer → Live UI
+
+The LLM streams s-expressions token by token. Because UI is data
+and transducers process streams, the UI renders LIVE as the LLM
+generates — not after.
+
+```
+LLM stream:   "(ui/column"
+              "(ui/column (heading"
+              "(ui/column (heading \"Hello\")"
+              "(ui/column (heading \"Hello\") (body"
+              ...
+
+Each parseable chunk:
+  → parse to partial UI data
+  → flow through theme/responsive transducer pipeline
+  → render what exists so far
+  → next chunk arrives → structural diff (persistent data!)
+  → re-render only what changed
+
+User sees the UI APPEAR piece by piece.
+Not "Loading..." then sudden pop. Gradual, live, streaming.
+```
+
+This requires no special streaming infrastructure. The same
+transducer pipeline that handles theme changes handles LLM
+streaming. It's all the same: data flowing through transforms.
 
 ---
 
@@ -731,6 +813,8 @@ for bulk numerical work.
 ```
 Layer          Operation                Target        GPU/CPU
 ═════          ═════════                ══════        ═══════
+gpu            Direct Metal/Vulkan      120fps        GPU (no Impeller)
+gpu            100k particles compute   <1ms/frame    GPU direct
 defshader      Fragment shader          60-120fps     GPU
 defcompute     100k particles step      <2ms/frame    GPU
 render         Layout + paint           <8ms/frame    CPU+GPU

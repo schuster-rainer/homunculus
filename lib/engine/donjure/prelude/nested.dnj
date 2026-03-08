@@ -1,0 +1,25 @@
+;; Donjure nested data structure operations
+
+(defn get-in [m ks]
+  (reduce (fn [acc k] (get acc k)) m ks))
+
+(defn assoc-in [m ks v]
+  (let [k (first ks)
+        rest-ks (rest ks)]
+    (if (empty? rest-ks)
+      (assoc m k v)
+      (assoc m k (assoc-in (get m k {}) rest-ks v)))))
+
+(defn update [m k f &rest args]
+  (if (nil? args)
+    (assoc m k (f (get m k)))
+    (assoc m k (apply f (get m k) args))))
+
+(defn update-in [m ks f &rest args]
+  (let [k (first ks)
+        rest-ks (rest ks)]
+    (if (empty? rest-ks)
+      (if (nil? args)
+        (assoc m k (f (get m k)))
+        (assoc m k (apply f (get m k) args)))
+      (assoc m k (update-in (get m k {}) rest-ks f)))))

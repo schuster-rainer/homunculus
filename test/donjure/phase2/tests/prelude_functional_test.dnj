@@ -1,0 +1,36 @@
+;; Tests for functional prelude — partial, comp, complement, juxt, etc.
+
+(register-test "partial" (fn [] (do
+  (let [add5 (partial + 5)]
+    (assert-true (= 8 (add5 3)) "partial")))))
+
+(register-test "comp" (fn [] (do
+  (let [f (comp inc inc)]
+    (assert-true (= 3 (f 1)) "comp")))))
+
+(register-test "comp chain" (fn [] (do
+  (let [f (comp str inc)]
+    (assert-true (= "2" (f 1)) "comp chain")))))
+
+(register-test "complement" (fn [] (do
+  (let [not-even (complement even?)]
+    (assert-true (not-even 3) "complement true")
+    (assert-true (not (not-even 2)) "complement false")))))
+
+(register-test "juxt" (fn [] (do
+  (let [f (juxt inc dec)]
+    (assert-true (= [6 4] (f 5)) "juxt")))))
+
+(register-test "constantly" (fn [] (do
+  (let [always-42 (constantly 42)]
+    (assert-true (= 42 (always-42 1 2 3)) "constantly")))))
+
+(register-test "memoize" (fn [] (do
+  (let [call-count (atom 0)
+        f (memoize (fn [x]
+            (swap! call-count inc)
+            (* x x)))]
+    (f 3)
+    (f 3)
+    (assert-true (= 9 (f 3)) "memoize result")
+    (assert-true (= 1 (deref call-count)) "memoize cached")))))

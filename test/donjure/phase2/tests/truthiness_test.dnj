@@ -1,0 +1,25 @@
+;; Truthiness tests — nil and false are falsy, everything else truthy
+
+(register-test "nil is falsy"
+  (fn [] (assert-true (= "no" (if nil "yes" "no")) "nil is falsy")))
+
+(register-test "false is falsy"
+  (fn [] (assert-true (= "no" (if false "yes" "no")) "false is falsy")))
+
+(register-test "true is truthy"
+  (fn [] (assert-true (= "yes" (if true "yes" "no")) "true is truthy")))
+
+(register-test "0 is truthy"
+  (fn [] (assert-true (= "yes" (if 0 "yes" "no")) "0 is truthy")))
+
+(register-test "empty string is truthy"
+  (fn [] (assert-true (= "yes" (if "" "yes" "no")) "empty string is truthy")))
+
+(register-test "empty vector is truthy"
+  (fn [] (assert-true (= "yes" (if [] "yes" "no")) "empty vector is truthy")))
+
+(register-test "empty map is truthy"
+  (fn [] (assert-true (= "yes" (if {} "yes" "no")) "empty map is truthy")))
+
+(register-test "keyword is truthy"
+  (fn [] (assert-true (= "yes" (if :foo "yes" "no")) "keyword is truthy")))

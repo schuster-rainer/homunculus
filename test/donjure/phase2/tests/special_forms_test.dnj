@@ -1,0 +1,71 @@
+;; Special forms tests — def, do, fn, let, loop/recur
+
+;; def
+(register-test "def binds value"
+  (fn [] (do (def test-x 42) (assert-true (= 42 test-x) "def binds value"))))
+
+(register-test "def binds expression"
+  (fn [] (do (def test-y (+ 1 2)) (assert-true (= 3 test-y) "def binds expression"))))
+
+;; do
+(register-test "do returns last"
+  (fn [] (assert-true (= 3 (do 1 2 3)) "do returns last")))
+
+(register-test "do with side effects"
+  (fn [] (do
+    (def do-counter 0)
+    (do (def do-counter 1) (def do-counter 2))
+    (assert-true (= 2 do-counter) "do with side effects"))))
+
+;; fn
+(register-test "fn basic"
+  (fn [] (assert-true (= 7 ((fn [x y] (+ x y)) 3 4)) "fn basic")))
+
+(register-test "fn zero-arity"
+  (fn [] (assert-true (= 42 ((fn [] 42))) "fn zero-arity")))
+
+(register-test "fn as value"
+  (fn [] (do
+    (def my-double (fn [x] (* x 2)))
+    (assert-true (= 10 (my-double 5)) "fn as value"))))
+
+;; multi-arity fn
+(register-test "multi-arity fn"
+  (fn [] (do
+    (def multi (fn
+      ([x] (+ x 10))
+      ([x y] (+ x y))))
+    (assert-true (= 15 (multi 5)) "multi-arity 1-arg")
+    (assert-true (= 7 (multi 3 4)) "multi-arity 2-arg"))))
+
+;; let
+(register-test "let basic binding"
+  (fn [] (assert-true (= 10 (let [x 10] x)) "let basic binding")))
+
+(register-test "let sequential binding"
+  (fn [] (assert-true (= 3 (let [x 1 y (+ x 2)] y)) "let sequential binding")))
+
+(register-test "let nested"
+  (fn [] (assert-true (= 11 (let [x 1] (let [y (+ x 10)] y))) "let nested")))
+
+(register-test "let multiple body forms"
+  (fn [] (assert-true (= 6 (let [x 5] x (+ x 1))) "let multiple body forms")))
+
+;; loop/recur
+(register-test "loop/recur sum"
+  (fn [] (assert-true (= 10
+    (loop [i 0 sum 0]
+      (if (= i 5) sum (recur (+ i 1) (+ sum i)))))
+    "loop/recur sum")))
+
+(register-test "loop/recur countdown"
+  (fn [] (assert-true (= "done"
+    (loop [n 5]
+      (if (= n 0) "done" (recur (- n 1)))))
+    "loop/recur countdown")))
+
+(register-test "loop/recur factorial"
+  (fn [] (assert-true (= 120
+    (loop [n 5 acc 1]
+      (if (= n 0) acc (recur (- n 1) (* acc n)))))
+    "loop/recur factorial")))

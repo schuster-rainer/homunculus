@@ -1,0 +1,54 @@
+;; Tests for effect system — effects as data, handlers, test mode
+
+(register-test "effect returns data" (fn []
+  (assert-true (= :http/get (:type (effect :http/get {:url "http://x.com"})))
+    "effect type")))
+
+(register-test "effect data accessible" (fn []
+  (let [e (effect :http/get {:url "http://x.com"})]
+    (assert-true (= "http://x.com" (get (:data e) :url))
+      "effect data"))))
+
+(register-test "do-effects collects effects" (fn []
+  (let [effs (do-effects
+               (effect :db/insert {:table :users})
+               (effect :email/send {:to "a@b.com"}))]
+    (assert-true (= 2 (count effs)) "do-effects count"))))
+
+(register-test "do-effects preserves order" (fn []
+  (let [effs (do-effects
+               (effect :first {})
+               (effect :second {}))]
+    (assert-true (= :first (:type (first effs))) "do-effects order"))))
+
+(register-test "run-with-effects executes handlers" (fn []
+  (let [log (atom [])
+        effs [(effect :log/write {:msg "hello"})]
+        handlers {:log/write (fn [data] (swap! log conj (:msg data)))}]
+    (run-with-effects effs handlers)
+    (assert-true (= ["hello"] (deref log)) "run-with-effects"))))
+
+(register-test "run-with-effects multiple" (fn []
+  (let [log (atom [])
+        effs [(effect :a {:v 1}) (effect :b {:v 2})]
+        handlers {:a (fn [data] (swap! log conj (:v data)))
+                  :b (fn [data] (swap! log conj (:v data)))}]
+    (run-with-effects effs handlers)
+    (assert-true (= [1 2] (deref log)) "run-with-effects multiple"))))
+
+(register-test "test-effects asserts on collected" (fn []
+  (let [effs (do-effects
+               (effect :db/insert {:table :orders})
+               (effect :email/send {:to "x"}))]
+    (assert-true
+      (test-effects effs
+        (fn [effects]
+          (= 1 (count (filter (fn [e] (= :db/insert (:type e))) effects)))))
+      "test-effects"))))
+
+(register-test "unhandled effect is skipped" (fn []
+  (let [log (atom [])
+        effs [(effect :known {:v 1}) (effect :unknown {:v 2})]
+        handlers {:known (fn [data] (swap! log conj (:v data)))}]
+    (run-with-effects effs handlers)
+    (assert-true (= [1] (deref log)) "unhandled skipped"))))

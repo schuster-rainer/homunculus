@@ -1,0 +1,16 @@
+;; Callable dispatch tests — keywords, maps, vectors as functions
+
+(register-test "keyword as map lookup"
+  (fn [] (assert-true (= "Alice" (:name {:name "Alice" :age 30})) "keyword as map lookup")))
+
+(register-test "keyword with default"
+  (fn [] (assert-true (= "default" (:missing {:name "Alice"} "default")) "keyword with default")))
+
+(register-test "keyword missing returns nil"
+  (fn [] (assert-true (nil? (:missing {:name "Alice"})) "keyword missing returns nil")))
+
+(register-test "map as function"
+  (fn [] (assert-true (= 1 ({:a 1 :b 2} :a)) "map as function")))
+
+(register-test "vector as index"
+  (fn [] (assert-true (= 20 ([10 20 30] 1)) "vector as index")))

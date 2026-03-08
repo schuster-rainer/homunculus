@@ -1,0 +1,32 @@
+;; Sequence operation tests — range, reverse, concat, into, vec, set
+
+;; range
+(register-test "range n" (fn [] (assert-true (= [0 1 2 3 4] (range 5)) "range n")))
+(register-test "range start end" (fn [] (assert-true (= [2 3 4] (range 2 5)) "range start end")))
+(register-test "range step" (fn [] (assert-true (= [0 2 4] (range 0 5 2)) "range step")))
+(register-test "range negative step" (fn [] (assert-true (= [5 4 3] (range 5 2 -1)) "range negative step")))
+
+;; reverse
+(register-test "reverse vector" (fn [] (assert-true (= [3 2 1] (reverse [1 2 3])) "reverse vector")))
+(register-test "reverse nil" (fn [] (assert-true (nil? (reverse nil)) "reverse nil")))
+(register-test "reverse string" (fn [] (assert-true (= "cba" (reverse "abc")) "reverse string")))
+
+;; concat
+(register-test "concat vectors" (fn [] (assert-true (= [1 2 3 4] (concat [1 2] [3 4])) "concat vectors")))
+(register-test "concat empty" (fn [] (assert-true (= [1 2] (concat [1 2] [])) "concat empty")))
+(register-test "concat nil" (fn [] (assert-true (= [1 2] (concat [1 2] nil)) "concat nil")))
+
+;; repeat
+(register-test "repeat" (fn [] (assert-true (= [0 0 0] (repeat 3 0)) "repeat")))
+
+;; into
+(register-test "into vector" (fn [] (assert-true (= [1 2 3 4] (into [1 2] [3 4])) "into vector")))
+(register-test "into set" (fn [] (assert-true (= 3 (count (into #{1} [2 3]))) "into set")))
+(register-test "into map" (fn [] (assert-true (= {:a 1 :b 2} (into {} [[:a 1] [:b 2]])) "into map")))
+
+;; vec / set conversions
+(register-test "vec from nil" (fn [] (assert-true (= [] (vec nil)) "vec from nil")))
+(register-test "set from vector" (fn [] (assert-true (= 3 (count (set [1 2 3 2 1]))) "set from vector")))
+
+;; identity
+(register-test "identity" (fn [] (assert-true (= 42 (identity 42)) "identity")))

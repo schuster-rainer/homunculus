@@ -23,6 +23,61 @@ as EDN files and commit them. **Donjure values ARE Git objects.**
 The PersistentHashMap IS a Git tree. The atom value IS a Git blob.
 The snapshot IS a Git commit.
 
+## Critical: Two Separate Git Repositories
+
+Donjure uses Git for app state. Your source code is ALSO in Git.
+These MUST be completely separate repositories.
+
+```
+~/projects/homunculus/                          ← SOURCE CODE REPO
+├── .git/                                       ← your code, your commits
+├── lib/donjure/                                ← Donjure engine source
+├── test/
+├── Donjure-SPEC.md
+└── pubspec.yaml
+
+~/Library/Application Support/homunculus/state/  ← DONJURE STATE REPO
+├── .git/                                       ← app state, snapshots
+├── namespaces/                                 ← defs as git trees
+├── atoms/                                      ← atom values as blobs
+├── indexes/                                    ← persistent sorted maps
+├── wal.log                                     ← write-ahead log
+└── meta/                                       ← provenance, eval history
+```
+
+Different `.git/` directories. Different remotes. Different histories.
+Donjure NEVER writes to the source code repo. Even if the engine
+crashes, your code is safe.
+
+The state repo lives in the OS application data directory:
+- macOS: `~/Library/Application Support/homunculus/state/`
+- iOS: `NSDocumentDirectory`
+- Android: `getApplicationDocumentsDirectory()`
+- Linux: `~/.local/share/homunculus/state/`
+
+```dart
+class DonjureEngine {
+  late final String stateRepoPath;
+
+  Future<void> init() async {
+    final appDir = await getApplicationSupportDirectory();
+    stateRepoPath = '${appDir.path}/homunculus/state';
+    // Initialize git repo here if it doesn't exist
+    // NEVER touches the project source directory
+  }
+}
+```
+
+Worktrees for parallel evolution are inside the state repo:
+```
+state/
+├── .git/                  ← shared object store
+└── worktrees/
+    ├── evolve-v1/         ← LLM attempt 1
+    ├── evolve-v2/         ← LLM attempt 2
+    └── evolve-v3/         ← LLM attempt 3
+```
+
 ## Architecture
 
 ```

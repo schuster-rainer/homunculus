@@ -1,0 +1,22 @@
+;; Tests for nested data operations — get-in, assoc-in, update, update-in
+
+(register-test "get-in" (fn []
+  (assert-true (= 3 (get-in {:a {:b {:c 3}}} [:a :b :c])) "get-in")))
+
+(register-test "get-in missing" (fn []
+  (assert-true (nil? (get-in {:a 1} [:b :c])) "get-in missing")))
+
+(register-test "assoc-in" (fn []
+  (assert-true (= {:a {:b 42}} (assoc-in {} [:a :b] 42)) "assoc-in")))
+
+(register-test "assoc-in existing" (fn []
+  (assert-true (= {:a {:b 2 :c 3}} (assoc-in {:a {:b 2}} [:a :c] 3)) "assoc-in existing")))
+
+(register-test "update" (fn []
+  (assert-true (= {:a 2} (update {:a 1} :a inc)) "update")))
+
+(register-test "update with args" (fn []
+  (assert-true (= {:a 6} (update {:a 1} :a + 5)) "update with args")))
+
+(register-test "update-in" (fn []
+  (assert-true (= {:a {:b 2}} (update-in {:a {:b 1}} [:a :b] inc)) "update-in")))

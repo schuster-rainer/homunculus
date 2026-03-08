@@ -1,0 +1,37 @@
+;; Tests for gradual specs — validate at boundaries
+
+(register-test "def-spec defines a spec" (fn []
+  (do
+    (def-spec :test/name string?)
+    (assert-true (valid? :test/name "Alice") "valid string")
+    (assert-true (not (valid? :test/name 42)) "invalid number"))))
+
+(register-test "def-spec with map spec" (fn []
+  (do
+    (def-spec :test/user {:name string? :age pos?})
+    (assert-true (valid? :test/user {:name "Alice" :age 30}) "valid user")
+    (assert-true (not (valid? :test/user {:name "Alice" :age -1})) "invalid age"))))
+
+(register-test "explain returns error details" (fn []
+  (do
+    (def-spec :test/person {:name string? :age pos?})
+    (let [errors (explain :test/person {:name 42 :age -1})]
+      (assert-true (not (nil? errors)) "explain returns errors")
+      (assert-true (> (count errors) 0) "has error entries")))))
+
+(register-test "explain on valid returns nil" (fn []
+  (do
+    (def-spec :test/val pos?)
+    (assert-true (nil? (explain :test/val 5)) "explain on valid"))))
+
+(register-test "def-spec with predicate fn" (fn []
+  (do
+    (def-spec :test/even even?)
+    (assert-true (valid? :test/even 4) "even valid")
+    (assert-true (not (valid? :test/even 3)) "odd invalid"))))
+
+(register-test "def-spec with coll-of" (fn []
+  (do
+    (def-spec :test/nums (coll-of number?))
+    (assert-true (valid? :test/nums [1 2 3]) "valid nums")
+    (assert-true (not (valid? :test/nums [1 "a" 3])) "invalid mixed"))))

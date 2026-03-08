@@ -1,0 +1,43 @@
+;; Tests for core prelude — defn, when, threading, etc.
+
+;; defn
+(register-test "defn defines function"
+  (fn [] (do
+    (defn add-ten [x] (+ x 10))
+    (assert-true (= 15 (add-ten 5)) "defn defines function"))))
+
+;; when
+(register-test "when truthy"
+  (fn [] (assert-true (= 42 (when true 42)) "when truthy")))
+(register-test "when falsy"
+  (fn [] (assert-true (nil? (when false 42)) "when falsy")))
+(register-test "when nil"
+  (fn [] (assert-true (nil? (when nil 42)) "when nil")))
+
+;; when-not
+(register-test "when-not falsy"
+  (fn [] (assert-true (= 42 (when-not false 42)) "when-not falsy")))
+(register-test "when-not truthy"
+  (fn [] (assert-true (nil? (when-not true 42)) "when-not truthy")))
+
+;; -> threading
+(register-test "-> basic"
+  (fn [] (assert-true (= 3 (-> 1 inc inc)) "-> basic")))
+(register-test "-> with args"
+  (fn [] (assert-true (= 5 (-> 10 (- 5))) "-> with args")))
+(register-test "-> chain"
+  (fn [] (assert-true (= 8 (-> 1 (+ 2) (* 4) (- 4))) "-> chain")))
+
+;; ->> threading
+(register-test "->> basic"
+  (fn [] (assert-true (= 3 (->> 1 inc inc)) "->> basic")))
+(register-test "->> with args"
+  (fn [] (assert-true (= -5 (->> 10 (- 5))) "->> with args")))
+
+;; cond%
+(register-test "cond% first match"
+  (fn [] (assert-true (= "one" (cond% (= 1 1) "one" (= 2 2) "two")) "cond% first")))
+(register-test "cond% else"
+  (fn [] (assert-true (= "default" (cond% (= 1 2) "one" :else "default")) "cond% else")))
+(register-test "cond% no match"
+  (fn [] (assert-true (nil? (cond% (= 1 2) "one" (= 3 4) "two")) "cond% no match")))

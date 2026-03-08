@@ -4,7 +4,12 @@
 import "dart:async";
 import "dart:convert";
 
+import 'types.dart';
+
 const intBits = 63;             // 53 for dart2js
+
+/// Sentinel value for nil in globals map (Map<Sym, Object> can't store null).
+final Object _nilSentinel = Object();
 
 /// Converts [a] into an int if possible.
 normalize(BigInt a) => (a.bitLength <= intBits) ? a.toInt() : a;
@@ -453,8 +458,10 @@ class BuiltInFunc extends Func {
     evalFrame(frame, interp, interpEnv);
     try {
       return body(frame);
-    } on EvalException catch (ex) {
-      throw ex;
+    } on EvalException {
+      rethrow;
+    } on RecurSignal {
+      rethrow;
     } catch (ex) {
       throw EvalException("$ex -- $name", frame);
     }
@@ -570,12 +577,20 @@ class Interp {
     def("princ", 1, (List a) { cout.write(str(a[0], false)); return a[0]; });
     def("terpri", 0, (List a) { cout.writeln(); return true; });
 
+    // (gensym) → G__1__auto, (gensym "coll") → coll__2__auto
+    // Returns uninterned Sym.internal — unique by object identity.
+    // Used in macros (doseq, dotimes, some->) for hygiene: each expansion
+    // gets fresh symbols that cannot collide with user variables or with
+    // symbols from other expansions of the same macro.
     var gensymCounterSym = Sym("*gensym-counter*");
     globals[gensymCounterSym] = 1;
-    def("gensym", 0, (List a) {
+    def("gensym", -1, (List a) {
       int i = globals[gensymCounterSym] as int;
       globals[gensymCounterSym] = i + 1;
-      return new Sym.internal("G$i");
+      // Variadic: a[0] is the Cell list of all args, not a direct value.
+      Cell? args = a[0] as Cell?;
+      final prefix = (args != null && args.car is String) ? args.car as String : "G";
+      return Sym.internal("${prefix}__${i}__auto");
     });
 
     def("make-symbol", 1, (List a) => new Sym.internal(a[0]));
@@ -588,6 +603,11 @@ class Interp {
     globals[Sym("*version*")] =
       Cell(2.000, Cell("Dart", Cell("Nukata Lisp", null)));
     // named after Tōkai-dō Mikawa-koku Nukata-gun (東海道 三河国 額田郡)
+
+    // Clojure-style literal bindings
+    globals[Sym("true")] = true;
+    globals[Sym("false")] = false;
+    // nil is represented as Dart null — eval of Sym("nil") returns null via void variable
   }
 
   /// Defines a built-in function by giving a name, an arity, and a body.
@@ -605,8 +625,11 @@ class Interp {
           // Keywords (symbols starting with ':') are self-evaluating.
           if (x.name.startsWith(':'))
             return x;
-          if (globals.containsKey(x))
-            return globals[x];
+          if (globals.containsKey(x)) {
+            final v = globals[x];
+            return identical(v, _nilSentinel) ? null : v;
+          }
+          if (x.name == "nil") return null;
           throw EvalException("void variable", x);
         } else if (x is Cell) {
           var fn = x.car;
@@ -633,6 +656,24 @@ class Interp {
                 x = qqExpand(arg.car);
               else
                 throw EvalException("bad quasiquote", x);
+            } else if (fn == defSym) {
+              return _evalDef(arg, env);
+            } else if (fn == doSym) {
+              x = _evalProgN(arg, env);
+            } else if (fn == fnSym) {
+              return _evalFn(arg, env);
+            } else if (fn == letSym) {
+              // IMPORTANT: must use `return`, not `x = ...` (tail-call style).
+              // _evalLetVec/_evalLetPairs build nested lambdas and call
+              // eval(inner, env), returning a fully evaluated value.
+              // Using `x = ...` would re-evaluate that value in the for(;;)
+              // loop, causing e.g. a data Cell (let ...) returned from a
+              // macro's quasiquote to be executed as code.
+              return _evalLet(arg, env);
+            } else if (fn == loopSym) {
+              return _evalLoop(arg, env);
+            } else if (fn == recurSym) {
+              return _evalRecur(arg, env);
             } else {
               throw EvalException("bad keyword", fn);
             }
@@ -649,18 +690,62 @@ class Interp {
             if (fn is Closure) {
               env = fn.makeEnv(this, arg, env);
               x = _evalProgN(fn.body, env);
+            } else if (fn is MultiFn) {
+              int argCount = (arg == null) ? 0 : arg.length;
+              Closure selected = fn.resolve(argCount);
+              env = selected.makeEnv(this, arg, env);
+              x = _evalProgN(selected.body, env);
             } else if (fn is Macro) {
               x = fn.expandWith(this, arg);
             } else if (fn is BuiltInFunc) {
               return fn.evalWith(this, arg, env);
+            } else if (fn is DjKeyword) {
+              // (:key map) => map lookup, (:key map default) => with default
+              var mapVal = eval(arg!.car, env);
+              Cell? rest = cdrCell(arg);
+              var defaultVal = (rest != null) ? eval(rest.car, env) : null;
+              if (mapVal is DjHashMap) return mapVal.get(fn, defaultVal);
+              if (mapVal is DjHashSet) return mapVal.contains(fn) ? fn : defaultVal;
+              return defaultVal;
+            } else if (fn is DjHashMap) {
+              var key = eval(arg!.car, env);
+              Cell? rest = cdrCell(arg);
+              var defaultVal = (rest != null) ? eval(rest.car, env) : null;
+              return fn.get(key as Object, defaultVal);
+            } else if (fn is DjVector) {
+              var idx = eval(arg!.car, env);
+              return fn[idx as int];
             } else {
               throw EvalException("not applicable", fn);
             }
           }
         } else if (x is Lambda) {
           return new Closure.from(x, env);
+        } else if (x is DjVector) {
+          // Evaluate each element: [a b c] → [eval(a) eval(b) eval(c)]
+          List<Object?> items = [];
+          for (int i = 0; i < x.length; i++) {
+            items.add(eval(x[i], env));
+          }
+          return DjVector(items);
+        } else if (x is DjHashMap) {
+          // Evaluate each key and value
+          Map<Object, Object?> entries = {};
+          for (var e in x.entries) {
+            var k = eval(e.key, env);
+            var v = eval(e.value, env);
+            entries[k as Object] = v;
+          }
+          return DjHashMap(entries);
+        } else if (x is DjHashSet) {
+          // Evaluate each element
+          Set<Object?> items = {};
+          for (var elem in x.toSet()) {
+            items.add(eval(elem, env));
+          }
+          return DjHashSet(items);
         } else {
-          return x;             // numbers, strings, null etc.
+          return x;             // numbers, strings, null, DjKeyword etc.
         }
       }
     } on EvalException catch (ex) {
@@ -689,7 +774,7 @@ class Interp {
       var clause = j!.car;
       if (clause is Cell) {
         var result = eval(clause.car, env);
-        if (result != null) {   // If the condition holds
+        if (result != null && result != false) { // Clojure truthiness
           Cell? body = cdrCell(clause);
           if (body == null)
             return qqQuote(result);
@@ -716,6 +801,8 @@ class Interp {
         lval.setValue(result, env);
       else if (lval is Sym && lval is! Keyword)
         globals[lval] = result;
+      else if (lval is Keyword)
+        {} // Skip — special form takes precedence over prelude macro
       else
         throw NotVariableException(lval);
     }
@@ -740,7 +827,8 @@ class Interp {
   _expandMacros(j, int count) {
     if (count > 0 && j is Cell) {
       var k = j.car;
-      if (k == quoteSym || k == lambdaSym || k == macroSym) {
+      if (k == quoteSym || k == lambdaSym || k == macroSym ||
+          k == fnSym || k == letSym || k == loopSym) {
         return j;
       } else if (k == quasiquoteSym) {
         Cell? d = cdrCell(j);
@@ -769,7 +857,7 @@ class Interp {
   _compileInners(j) {
     if (j is Cell) {
       var k = j.car;
-      if (k == quoteSym) {
+      if (k == quoteSym || k == fnSym || k == letSym || k == loopSym) {
         return j;
       } else if (k == lambdaSym) {
         Cell? d = cdrCell(j);
@@ -782,6 +870,254 @@ class Interp {
     } else {
       return j;
     }
+  }
+
+  // ── Donjure special forms ────────────────────────────────────────
+
+  /// (def name value) — binds value in globals, returns value.
+  _evalDef(Cell? arg, Cell? env) {
+    if (arg == null) throw EvalException("def requires name and value", "null");
+    var sym = arg.car;
+    if (sym is! Sym) throw EvalException("def requires a symbol name", sym);
+    Cell? rest = cdrCell(arg);
+    if (rest == null) throw EvalException("def requires a value", sym);
+    var value = eval(rest.car, env);
+    globals[sym] = value;
+    return value;
+  }
+
+  /// (fn [x y] body) or (fn ([x] body1) ([x y] body2)) — Clojure-style fn.
+  _evalFn(Cell? arg, Cell? env) {
+    if (arg == null) throw EvalException("fn requires args", "null");
+    var first = arg.car;
+
+    if (first is DjVector) {
+      // Single-arity: (fn [x y] body...)
+      Cell? argList = _djVectorToArgList(first);
+      Cell? body = cdrCell(arg);
+      Cell? compileArg = Cell(argList, body);
+      return _compile(compileArg, env, Closure.make);
+    } else if (first is Cell && first.car is DjVector) {
+      // Multi-arity: (fn ([x] body1) ([x y] body2))
+      return _compileMultiFn(arg, env);
+    } else {
+      // Fall through to old-style lambda arglist
+      return _compile(arg, env, Closure.make);
+    }
+  }
+
+  /// Converts [x y & rest] DjVector to Cell arglist (x y &rest rest).
+  static Cell? _djVectorToArgList(DjVector vec) {
+    List<Object?> items = [];
+    for (int i = 0; i < vec.length; i++) {
+      var item = vec[i];
+      if (item is Sym && item.name == '&') {
+        items.add(restSym); // nukata's &rest symbol
+      } else {
+        items.add(item);
+      }
+    }
+    Cell? result;
+    for (int i = items.length - 1; i >= 0; i--) {
+      result = Cell(items[i], result);
+    }
+    return result;
+  }
+
+  /// Compiles multi-arity fn into a MultiFn.
+  MultiFn _compileMultiFn(Cell clauses, Cell? env) {
+    MultiFn mf = MultiFn(null);
+    for (Cell? j = clauses; j != null; j = cdrCell(j)) {
+      Cell clause = j.car as Cell;
+      DjVector argVec = clause.car as DjVector;
+      Cell? argList = _djVectorToArgList(argVec);
+      Cell? body = cdrCell(clause);
+      Cell? compileArg = Cell(argList, body);
+      Closure closure = _compile(compileArg, env, Closure.make) as Closure;
+      mf.addArity(closure);
+    }
+    return mf;
+  }
+
+  /// (let [x 1 y 2] body) or (let ((x 1) (y 2)) body)
+  /// Dispatches to _evalLetVec (DjVector) or _evalLetPairs (Cell).
+  /// Both implementations transform bindings into nested lambda
+  /// applications and return a fully evaluated result — NOT an
+  /// unevaluated tail expression like _evalProgN.
+  _evalLet(Cell? arg, Cell? env) {
+    if (arg == null) throw EvalException("let requires bindings", "null");
+    var bindings = arg.car;
+
+    if (bindings is DjVector) {
+      // Clojure-style: (let [x 1 y (+ x 1)] body)
+      if (bindings.length % 2 != 0) {
+        throw EvalException("let requires even number of binding forms", bindings);
+      }
+      return _evalLetVec(bindings, cdrCell(arg), env);
+    } else if (bindings is Cell) {
+      // nukata-style: (let ((x 1) (y 2)) body)
+      // Each binding is (name expr) or just name (bound to nil)
+      return _evalLetPairs(bindings, cdrCell(arg), env);
+    } else if (bindings == null) {
+      // (let () body) — no bindings
+      return _evalLetVec(DjVector.empty(), cdrCell(arg), env);
+    } else {
+      throw EvalException("let requires vector or list bindings", bindings);
+    }
+  }
+
+  /// Evaluates let with DjVector bindings [x 1 y (+ x 1)].
+  /// Transforms into nested lambda applications:
+  ///   ((fn [x] ((fn [y] (do body)) (+ x 1))) 1)
+  /// This gives proper lexical scoping — each binding can see previous
+  /// bindings, and closures capture let-bound variables correctly.
+  ///
+  /// Returns a fully evaluated value (via eval(inner, env)), NOT an
+  /// unevaluated tail expression. The caller must use `return`, not
+  /// `x = ...`, to avoid double-evaluation of the result.
+  _evalLetVec(DjVector bindings, Cell? body, Cell? env) {
+    int pairCount = bindings.length ~/ 2;
+    if (pairCount == 0) {
+      return _evalProgN(body, env);
+    }
+
+    // Build nested lambdas from inside out
+    // Innermost: (fn [lastSym] body...)
+    // Each layer wraps: ((fn [sym] inner) val)
+    dynamic inner = Cell(doSym, body); // (do body...)
+    for (int i = pairCount - 1; i >= 0; i--) {
+      final sym = bindings[i * 2];
+      if (sym is! Sym) {
+        throw EvalException("let binding name must be symbol", sym ?? "nil");
+      }
+      final val = bindings[i * 2 + 1];
+      // Build (fn [sym] inner)
+      final fnForm = Cell(fnSym, Cell(DjVector([sym]), Cell(inner, null)));
+      // Build ((fn [sym] inner) val)
+      inner = Cell(fnForm, Cell(val, null));
+    }
+
+    return eval(inner, env);
+  }
+
+  /// nukata-style let: (let ((x 1) (y 2)) body)
+  /// Transforms into nested lambda applications like _evalLetVec.
+  /// Returns a fully evaluated value — same contract as _evalLetVec.
+  _evalLetPairs(Cell bindings, Cell? body, Cell? env) {
+    // Collect binding pairs
+    List<Sym> syms = [];
+    List<dynamic> vals = [];
+    for (Cell? j = bindings; j != null; j = cdrCell(j)) {
+      var pair = j.car;
+      if (pair is Cell) {
+        syms.add(pair.car as Sym);
+        vals.add((pair.cdr is Cell) ? (pair.cdr as Cell).car : null);
+      } else if (pair is Sym) {
+        syms.add(pair);
+        vals.add(null);
+      } else {
+        throw EvalException("bad let binding", pair);
+      }
+    }
+
+    if (syms.isEmpty) {
+      return _evalProgN(body, env);
+    }
+
+    // Build nested lambdas from inside out
+    dynamic inner = Cell(doSym, body);
+    for (int i = syms.length - 1; i >= 0; i--) {
+      final fnForm = Cell(fnSym, Cell(DjVector([syms[i]]), Cell(inner, null)));
+      inner = Cell(fnForm, Cell(vals[i], null));
+    }
+
+    return eval(inner, env);
+  }
+
+  /// (loop [x 0 y 1] body) — loop with recur for tail recursion.
+  _evalLoop(Cell? arg, Cell? env) {
+    if (arg == null) throw EvalException("loop requires bindings", "null");
+    Cell? bodyForms = cdrCell(arg);
+
+    // Accept both DjVector [x 1 y 2] and Cell ((x 1) (y 2)) bindings
+    List<Sym> syms = [];
+    List<Object?> initExprs = [];
+
+    if (arg.car is DjVector) {
+      DjVector bindVec = arg.car as DjVector;
+      if (bindVec.length % 2 != 0) {
+        throw EvalException("loop requires even number of binding forms", bindVec);
+      }
+      for (int i = 0; i < bindVec.length; i += 2) {
+        syms.add(bindVec[i] as Sym);
+        initExprs.add(bindVec[i + 1]);
+      }
+    } else if (arg.car is Cell) {
+      for (Cell? pair = arg.car as Cell?; pair != null; pair = cdrCell(pair)) {
+        Cell binding = pair.car as Cell;
+        syms.add(binding.car as Sym);
+        initExprs.add(binding.cdr is Cell ? (binding.cdr as Cell).car : null);
+      }
+    } else if (arg.car == null) {
+      // (loop () body) — no bindings
+    } else {
+      throw EvalException("loop requires vector or list bindings", arg.car);
+    }
+
+    int pairCount = syms.length;
+    List<Object?> saved = [];
+    List<bool> hadPrevious = [];
+
+    // Save previous globals
+    for (int i = 0; i < pairCount; i++) {
+      hadPrevious.add(globals.containsKey(syms[i]));
+      saved.add(globals.containsKey(syms[i]) ? globals[syms[i]] : null);
+    }
+
+    try {
+      // Set initial values
+      for (int i = 0; i < pairCount; i++) {
+        globals[syms[i]] = eval(initExprs[i], env) ?? _nilSentinel;
+      }
+
+      // Execute loop
+      for (;;) {
+        try {
+          Object? result;
+          for (Cell? j = bodyForms; j != null; j = cdrCell(j)) {
+            result = eval(j.car, env);
+          }
+          return result;
+        } on RecurSignal catch (signal) {
+          if (signal.args.length != pairCount) {
+            throw EvalException(
+              "recur arity mismatch: expected $pairCount, got ${signal.args.length}",
+              signal.args);
+          }
+          for (int i = 0; i < pairCount; i++) {
+            globals[syms[i]] = signal.args[i] ?? _nilSentinel;
+          }
+        }
+      }
+    } finally {
+      // Restore previous globals
+      for (int i = syms.length - 1; i >= 0; i--) {
+        if (hadPrevious[i]) {
+          globals[syms[i]] = saved[i] ?? _nilSentinel;
+        } else {
+          globals.remove(syms[i]);
+        }
+      }
+    }
+  }
+
+  /// (recur val1 val2 ...) — throws RecurSignal to rebind loop vars.
+  _evalRecur(Cell? arg, Cell? env) {
+    List<Object?> values = [];
+    for (Cell? j = arg; j != null; j = cdrCell(j)) {
+      values.add(eval(j.car, env));
+    }
+    throw RecurSignal(values);
   }
 }
 
@@ -836,6 +1172,38 @@ _scanForArgs(j, Map<Sym, Arg> table) {
     } else {
       return mapcar(j, (x) => _scanForArgs(x, table));
     }
+  } else if (j is DjVector) {
+    // Recurse into vector elements to compile Arg references
+    bool changed = false;
+    List<Object?> items = [];
+    for (int i = 0; i < j.length; i++) {
+      var orig = j[i];
+      var scanned = _scanForArgs(orig, table);
+      items.add(scanned);
+      if (!identical(scanned, orig)) changed = true;
+    }
+    return changed ? DjVector(items) : j;
+  } else if (j is DjHashMap) {
+    // Recurse into map keys and values
+    bool changed = false;
+    Map<Object, Object?> entries = {};
+    for (var e in j.entries) {
+      var k = _scanForArgs(e.key, table);
+      var v = _scanForArgs(e.value, table);
+      entries[k as Object] = v;
+      if (!identical(k, e.key) || !identical(v, e.value)) changed = true;
+    }
+    return changed ? DjHashMap(entries) : j;
+  } else if (j is DjHashSet) {
+    // Recurse into set elements
+    bool changed = false;
+    Set<Object?> items = {};
+    for (var elem in j.toSet()) {
+      var scanned = _scanForArgs(elem, table);
+      items.add(scanned);
+      if (!identical(scanned, elem)) changed = true;
+    }
+    return changed ? DjHashSet(items) : j;
   } else {
     return j;
   }
@@ -857,6 +1225,16 @@ _scanForQQ(j, Map<Sym, Arg> table, int level) {
     } else {
       return mapcar(j, (x) => _scanForQQ(x, table, level));
     }
+  } else if (j is DjVector) {
+    bool changed = false;
+    List<Object?> items = [];
+    for (int i = 0; i < j.length; i++) {
+      var orig = j[i];
+      var scanned = _scanForQQ(orig, table, level);
+      items.add(scanned);
+      if (!identical(scanned, orig)) changed = true;
+    }
+    return changed ? DjVector(items) : j;
   } else {
     return j;
   }
@@ -881,6 +1259,8 @@ qqExpand(x) {
   return _qqExpand0(x, 0);      // Begins with the nesting level 0.
 }
 
+final Sym vecSym = Sym("vec");
+
 _qqExpand0(x, int level) {
   if (x is Cell) {
     if (x.car == unquoteSym) {  // ,a
@@ -894,14 +1274,56 @@ _qqExpand0(x, int level) {
         return k;
     }
     return Cell(appendSym, t);
+  } else if (x is DjVector) {
+    // DjVector in quasiquote: elements may contain ,unquote and ,@splice.
+    // Strategy: convert to a virtual Cell list, expand with _qqExpand1
+    // (reusing the existing Cell expansion logic), then wrap in (vec ...).
+    // Example: `[a ,b ,@c d] => (vec (append (list 'a) (list b) c (list 'd)))
+    // If no unquotes, quote the vector as-is to avoid unnecessary wrapping.
+    bool hasUnquote = false;
+    for (int i = 0; i < x.length; i++) {
+      var elem = x[i];
+      if (elem is Cell && (elem.car == unquoteSym || elem.car == unquoteSplicingSym)) {
+        hasUnquote = true;
+        break;
+      }
+    }
+    if (!hasUnquote) {
+      return qqQuote(x); // No unquotes, quote the vector as-is
+    }
+    // Build a Cell list from vector elements and expand it
+    Cell? virtualList;
+    for (int i = x.length - 1; i >= 0; i--) {
+      virtualList = Cell(x[i], virtualList);
+    }
+    if (virtualList == null) return qqQuote(x);
+    Cell t = _qqExpand1(virtualList, level);
+    // Simplify: if result is (list ...), wrap as (vec (list ...))
+    // Otherwise wrap as (vec (append ...))
+    Object? inner;
+    if (t.car is Cell && t.cdr == null) {
+      Cell k = t.car;
+      if (k.car == listSym || k.car == consSym) {
+        inner = k;
+      } else {
+        inner = Cell(appendSym, t);
+      }
+    } else {
+      inner = Cell(appendSym, t);
+    }
+    return Cell(vecSym, Cell(inner, null)); // (vec inner)
   } else {
     return qqQuote(x);
   }
 }
 
 /// Quotes [x] so that the result evaluates to [x].
+/// Handles Donjure types (DjVector, DjHashMap, etc.) that would otherwise
+/// be re-evaluated by eval (which processes their elements).
 qqQuote(x) =>
-  (x is Sym || x is Cell) ? Cell(quoteSym, Cell(x, null)) : x;
+  (x is Sym || x is Cell || x is DjVector || x is DjHashMap ||
+   x is DjHashSet || x is DjAtom)
+    ? Cell(quoteSym, Cell(x, null)) : x;
 
 // Expands [x] of `x so that the result can be used as an argument of append.
 // Example 1: (,a b) => h=(list a) t=((list 'b)) => ((list a 'b))
@@ -1075,6 +1497,10 @@ class Reader {
       _token = null;
     } else if (_token == "t") {
       _token = true;
+    } else if (_token == "true") {
+      _token = true;
+    } else if (_token == "false") {
+      _token = false;
     } else {
       _token = Sym(_token);
     }
@@ -1195,12 +1621,21 @@ final Sym quasiquoteSym = Keyword("quasiquote");
 final Sym quoteSym = Keyword("quote");
 final Sym setqSym = Keyword("setq");
 
+// Donjure Keywords
+final Sym defSym = Keyword("def");
+final Sym doSym = Keyword("do");
+final Sym fnSym = Keyword("fn");
+final Sym letSym = Keyword("let");
+final Sym loopSym = Keyword("loop");
+final Sym recurSym = Keyword("recur");
+
 /// Makes a Lisp interpreter initialized with [prelude].
 Future<Interp> makeInterp() async {
   // Dart initializes static variables lazily.  Therefore, all keywords are
   // referred explicitly here so that they are initialized as keywords
   // before any occurrences of symbols of their names.
-  [condSym, lambdaSym, macroSym, prognSym, quasiquoteSym, quoteSym, setqSym];
+  [condSym, lambdaSym, macroSym, prognSym, quasiquoteSym, quoteSym, setqSym,
+   defSym, doSym, fnSym, letSym, loopSym, recurSym];
 
   var interp = Interp();
   Future<String> fs = new Future.value(prelude);

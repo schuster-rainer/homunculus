@@ -1,0 +1,233 @@
+;; Donjure sequence operations — higher-order functions on collections
+;; These build on core primitives (count, nth, first, rest, conj, vec, etc.)
+
+(defn map [f coll]
+  (loop [idx 0 result []]
+    (if (= idx (count coll))
+      result
+      (recur (inc idx) (conj result (f (nth coll idx)))))))
+
+(defn filter [pred coll]
+  (loop [idx 0 result []]
+    (if (= idx (count coll))
+      result
+      (let [item (nth coll idx)]
+        (recur (inc idx)
+               (if (pred item) (conj result item) result))))))
+
+(defn remove [pred coll]
+  (filter (fn [x] (not (pred x))) coll))
+
+(defn reduce
+  ([f coll]
+    (if (empty? coll)
+      (f)
+      (reduce f (first coll) (rest coll))))
+  ([f init coll]
+    (loop [acc init idx 0]
+      (if (= idx (count coll))
+        acc
+        (recur (f acc (nth coll idx)) (inc idx))))))
+
+(defn map-indexed [f coll]
+  (loop [idx 0 result []]
+    (if (= idx (count coll))
+      result
+      (recur (inc idx) (conj result (f idx (nth coll idx)))))))
+
+(defn keep [f coll]
+  (loop [idx 0 result []]
+    (if (= idx (count coll))
+      result
+      (let [val (f (nth coll idx))]
+        (recur (inc idx)
+               (if (nil? val) result (conj result val)))))))
+
+(defn take [n coll]
+  (let [len (count coll)
+        end (if (< n len) n len)]
+    (loop [idx 0 result []]
+      (if (= idx end)
+        result
+        (recur (inc idx) (conj result (nth coll idx)))))))
+
+(defn drop [n coll]
+  (let [len (count coll)
+        start (if (< n len) n len)]
+    (loop [idx start result []]
+      (if (= idx len)
+        result
+        (recur (inc idx) (conj result (nth coll idx)))))))
+
+(defn take-while [pred coll]
+  (loop [idx 0 result []]
+    (if (= idx (count coll))
+      result
+      (let [item (nth coll idx)]
+        (if (pred item)
+          (recur (inc idx) (conj result item))
+          result)))))
+
+(defn drop-while [pred coll]
+  (loop [idx 0]
+    (if (= idx (count coll))
+      []
+      (if (pred (nth coll idx))
+        (recur (inc idx))
+        (drop idx coll)))))
+
+(defn some [pred coll]
+  (loop [idx 0]
+    (if (= idx (count coll))
+      nil
+      (let [result (pred (nth coll idx))]
+        (if result result (recur (inc idx)))))))
+
+(defn every? [pred coll]
+  (loop [idx 0]
+    (if (= idx (count coll))
+      true
+      (if (pred (nth coll idx))
+        (recur (inc idx))
+        false))))
+
+(defn not-any? [pred coll]
+  (not (some pred coll)))
+
+(defn not-every? [pred coll]
+  (not (every? pred coll)))
+
+(defn sort [coll]
+  ;; Simple insertion sort — good enough for small collections
+  (let [items (vec coll)
+        len (count items)]
+    (if (<= len 1)
+      items
+      (loop [i 1 result items]
+        (if (= i len)
+          result
+          (let [val (nth result i)]
+            (recur (inc i)
+              (loop [j (dec i) r result]
+                (if (and (>= j 0) (> (nth r j) val))
+                  (recur (dec j) (assoc r (inc j) (nth r j)))
+                  (assoc r (inc j) val))))))))))
+
+(defn sort-by [keyfn coll]
+  ;; Sort by key function
+  (let [items (vec coll)
+        len (count items)]
+    (if (<= len 1)
+      items
+      (loop [i 1 result items]
+        (if (= i len)
+          result
+          (let [val (nth result i)
+                kval (keyfn val)]
+            (recur (inc i)
+              (loop [j (dec i) r result]
+                (if (and (>= j 0) (> (keyfn (nth r j)) kval))
+                  (recur (dec j) (assoc r (inc j) (nth r j)))
+                  (assoc r (inc j) val))))))))))
+
+(defn group-by [f coll]
+  (reduce
+    (fn [acc item]
+      (let [k (f item)
+            existing (get acc k [])]
+        (assoc acc k (conj existing item))))
+    {}
+    coll))
+
+(defn frequencies [coll]
+  (reduce
+    (fn [acc item]
+      (assoc acc item (inc (get acc item 0))))
+    {}
+    coll))
+
+(defn distinct [coll]
+  (let [seen (atom #{})]
+    (filter
+      (fn [x]
+        (if (contains? (deref seen) x)
+          false
+          (do (swap! seen conj x) true)))
+      coll)))
+
+(defn flatten [coll]
+  (reduce
+    (fn [acc item]
+      (if (or (vector? item) (sequential? item))
+        (concat acc (flatten item))
+        (conj acc item)))
+    []
+    coll))
+
+(defn interpose [sep coll]
+  (if (empty? coll)
+    []
+    (loop [idx 1 result [(first coll)]]
+      (if (= idx (count coll))
+        result
+        (recur (inc idx) (conj (conj result sep) (nth coll idx)))))))
+
+(defn interleave [c1 c2]
+  (let [len (min (count c1) (count c2))]
+    (loop [idx 0 result []]
+      (if (= idx len)
+        result
+        (recur (inc idx) (conj (conj result (nth c1 idx)) (nth c2 idx)))))))
+
+(defn zipmap [ks vs]
+  (loop [idx 0 result {}]
+    (if (or (= idx (count ks)) (= idx (count vs)))
+      result
+      (recur (inc idx) (assoc result (nth ks idx) (nth vs idx))))))
+
+(defn mapcat [f coll]
+  (reduce (fn [acc item] (concat acc (f item))) [] coll))
+
+(defn partition [n coll]
+  (loop [idx 0 result []]
+    (if (> (+ idx n) (count coll))
+      result
+      (recur (+ idx n)
+             (conj result (loop [j 0 part []]
+                            (if (= j n)
+                              part
+                              (recur (inc j) (conj part (nth coll (+ idx j)))))))))))
+
+(defn partition-all [n coll]
+  (loop [idx 0 result []]
+    (if (>= idx (count coll))
+      result
+      (let [end (min (+ idx n) (count coll))]
+        (recur end
+               (conj result (loop [j idx part []]
+                              (if (= j end)
+                                part
+                                (recur (inc j) (conj part (nth coll j)))))))))))
+
+(defn keep-indexed [f coll]
+  (loop [idx 0 result []]
+    (if (= idx (count coll))
+      result
+      (let [val (f idx (nth coll idx))]
+        (recur (inc idx)
+               (if (nil? val) result (conj result val)))))))
+
+(defn partition-by [f coll]
+  (if (empty? coll)
+    []
+    (loop [idx 1
+           result []
+           current [(first coll)]
+           prev-val (f (first coll))]
+      (if (= idx (count coll))
+        (conj result current)
+        (let [item (nth coll idx)
+              val (f item)]
+          (if (= val prev-val)
+            (recur (inc idx) result (conj current item) prev-val)
+            (recur (inc idx) (conj result current) [item] val)))))))

@@ -1,0 +1,9 @@
+;; Type conversion tests
+
+(register-test "int from float" (fn [] (assert-true (= 3 (int 3.7)) "int from float")))
+(register-test "int from string" (fn [] (assert-true (= 42 (int "42")) "int from string")))
+(register-test "double from int" (fn [] (assert-true (number? (double 3)) "double from int")))
+(register-test "double from string" (fn [] (assert-true (number? (double "3.14")) "double from string")))
+(register-test "hash-map" (fn [] (assert-true (= {:a 1 :b 2} (hash-map :a 1 :b 2)) "hash-map")))
+(register-test "hash-set" (fn [] (assert-true (= 3 (count (hash-set 1 2 3))) "hash-set")))
+(register-test "vector fn" (fn [] (assert-true (= [1 2 3] (vector 1 2 3)) "vector fn")))

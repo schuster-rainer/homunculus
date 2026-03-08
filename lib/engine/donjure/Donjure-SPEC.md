@@ -26,6 +26,21 @@ AND the model evolve together as persistent, snapshotable, branchable,
 rollbackable values. The same principles that make `(conj v 5)` safe
 make `train(base, new-data)` safe.
 
+Deeper: Donjure has four architectural separations that together enable
+substrate-independent computation:
+
+```
+Transducer:          TRANSFORMATION ≠ TRANSPORT
+Effect System:       INTENT ≠ EXECUTION
+Content-Addressable: VALUE ≠ LOCATION
+Persistent Data:     IDENTITY ≠ STATE
+```
+
+Code doesn't know where it runs, how effects execute, where data lives,
+or when data was written. It only knows WHAT to transform and WHAT to
+request. Everything else is infrastructure. The same code runs locally,
+distributed, or over quantum-verified channels. See **Donjure-Fabric.md**.
+
 See **Donjure-LLM.md** for the complete architecture of how persistent
 data principles apply to LLM weight management, LoRA composition,
 burning prevention, and the hardware vision.
@@ -47,18 +62,23 @@ persistent data. Every visual state is time-travelable through Git.
 donjure/shelf      ← Shelf/HTTP server bindings.
 donjure/model      ← LLM model management. LoRA as persistent data.
 donjure/compute    ← GPU compute. defcompute → Metal/Vulkan/WebGPU.
+donjure/gpu        ← Direct Metal/Vulkan access. Bypasses Impeller entirely.
 donjure/ml         ← ML inference + full ML library (Apple Silicon).
 donjure/spec       ← Schemas, contracts, generative testing.
 donjure/data       ← Embedded Datalog database (backed by donjure/store).
 donjure/agent      ← Multi-agent LLM orchestration.
+donjure/fabric     ← Distributed computation. Route transducers + effects across nodes.
+donjure/bc         ← Bytecode compiler + VM. Stage 0→3 auto-promotion.
 donjure/test       ← Test framework (clojure.test-style).
 donjure/repl       ← Interactive REPL with introspection.
 ```
 
 `donjure/core` has ZERO Flutter dependency. It's pure Dart.
 You can use it for CLI tools, backend services, or anything else.
-Core includes four revolutionary primitives:
+Core includes seven primitives no other language has together:
 - **Effect System** — separate what code wants from how it executes (Phase 2)
+- **Structured Docs** — docs as data, auto-derived, cannot lie (Phase 2)
+- **Gradual Specs** — validate at boundaries, errors say WHAT not THAT (Phase 2)
 - **Content-Addressable Storage** — every value has a hash, dedup is automatic (Phase 3)
 - **Knowledge Graph** — every def, atom, function, and relationship forms an implicit graph. Memory is not a feature, it IS the environment. (Phase 3b)
 - **Provenance Tracking** — every value knows where it came from (Phase 7)
@@ -77,6 +97,83 @@ No SQLite. No external dependencies beyond libgit2.
 No separate key-value store needed. PersistentHashMap IS the KV store.
 donjure/git persists it. donjure/store indexes it. Together they are
 a complete database that happens to also be a programming language.
+
+## Feature Activation: Namespaces Are Toggles
+
+No feature flags. No if/else in the hot path. Capabilities are
+namespaces you load or don't. Not loaded = doesn't exist = zero overhead.
+
+```clojure
+;; Basis — always present
+(ns my.app
+  (:require [donjure.core :as d]))
+
+;; Opt-in: continuous evaluation
+(ns my.app
+  (:require [donjure.core :as d]
+            [donjure.live :as live]))
+(live/deflive total (+ @a @b))
+
+;; Opt-in: temporal queries
+(ns my.app
+  (:require [donjure.store.temporal :as temporal]))
+(temporal/where {:user "Alice" :time [between "2025-01" "2025-03"]})
+
+;; Opt-in: dreams
+(ns my.app
+  (:require [donjure.dream :as dream]))
+(dream/start {:count 5 :schedule :nightly})
+```
+
+Backend swapping is a namespace alias change:
+
+```clojure
+;; Phase 9:  (:require [donjure.flonj  :as ui])  → Flutter widgets
+;; Phase 29: (:require [donjure.render :as ui])   → Impeller direct
+;; Phase 33: (:require [donjure.gpu    :as ui])   → Metal/Vulkan direct
+;; Same code. One line changed. Different backend.
+```
+
+Organic concepts (NL syntax, gravitation, breathing, dreams) are
+controlled via donjure/configure — a single config map:
+
+```clojure
+(donjure/configure
+  {:reader     {:nl-fallback false :nl-cache true :nl-confirm true}
+   :scheduling {:gravitation false}
+   :metrics    {:breathing false}
+   :evolution  {:dreams false :code-hardening false}
+   :specs      {:living false}
+   :consent    {:observation false :swarm false}})
+```
+
+## Testing Strategy: Git Branches + Worktrees
+
+No feature-flag-based A/B testing. Git IS the testing infrastructure.
+
+```
+Testing a new phase:
+  git branch feature/deflive
+  → implement, test isoliert, merge wenn grün
+
+Testing a concept (e.g. gravitation):
+  git worktree add worktrees/gravity feature/gravity
+  → second isolate runs with gravity enabled
+  → both versions parallel: main (without) + worktree (with)
+  → score both, compare
+  → better? merge. worse? delete worktree.
+
+Testing a backend swap:
+  git worktree add worktrees/impeller-direct feature/render-v29
+  → app runs with Flutter widgets on main
+  → app runs with Impeller direct in worktree
+  → same input, compare output + performance
+  → pixel-diff to verify visual correctness
+```
+
+This IS A/B testing. But with git, not feature flags. Worktrees
+share the object store — overhead is minimal. And the test results
+are git commits with provenance: which version, which test, which score.
 
 `donjure/flonj` adds the reactive UI layer and `defshader` (s-expr → GLSL
 fragment shaders). This is where Flutter widgets, state watches, and
@@ -598,6 +695,103 @@ the intent as data. The handler decides if it's safe to execute.
 Same code, three modes: production (real), test (mock), replay (time-travel).
 This makes every LLM-generated function automatically testable.
 
+#### Structured Docs (Core Primitive)
+
+Not Clojure's dumb docstrings. Donjure docs are **data** — queryable,
+indexable, and most importantly: **auto-derived from the code itself.**
+
+Three levels:
+
+```clojure
+;; Level 1: Manual (optional, like Clojure but structured)
+(defn greet
+  {:doc     "Returns a personalized greeting"
+   :args    {:name "The person's name"}
+   :returns "A greeting string"
+   :examples [["Alice" "Hello, Alice"]
+              ["Bob"   "Hello, Bob"]]
+   :tags    [:ui :string :pure]}
+  [name]
+  (str "Hello, " name))
+
+;; Level 2: Auto-derived (FREE, always correct, cannot lie)
+;; Donjure extracts from Knowledge Graph + Effect System:
+(doc process-users)
+;; → {:args       [users]
+;;    :calls      [into filter map update upper-case take]
+;;    :reads      []              ;; no atoms deref'd
+;;    :effects    []              ;; no side effects
+;;    :pure       true            ;; auto-detected
+;;    :live-deps  []              ;; deflive dependencies
+;;    :impacts    [...]           ;; what re-evaluates if this changes
+;;    :provenance {:defined-by :llm :eval-id 47}}
+
+;; Level 3: LLM-generated / spec-generated
+;; Auto-generate examples from specs:
+(def-spec User {:name string? :age pos-int? :active boolean?})
+(defn process-users
+  {:spec-in  (coll-of User)
+   :spec-out (coll-of User)}
+  [users]
+  ...)
+;; Donjure auto-generates examples by running spec/gen + eval
+;; → {:examples [([[{:name "xK" :age 3 :active true}]]
+;;                → [{:name "XK" :age 3 :active true}])]}
+```
+
+Why this matters for the LLM:
+
+```clojure
+;; LLM asks: "What do I need to know to modify render-home?"
+(doc render-home)
+;; → {:calls      [ui/column ui/text ui/list]
+;;    :reads      [:users :filter-text :theme]
+;;    :pure       true
+;;    :impacts    [:user-count :summary]
+;;    :defined-by :llm
+;;    :last-modified "eval #234"}
+;; LLM sees EVERYTHING it needs WITHOUT reading the source.
+;; Faster, cheaper, fewer tokens, more accurate.
+
+;; Search docs by content
+(find-doc "greeting")  ;; → all fns with "greeting" in docs
+(find-doc {:tags :pure :reads :users})  ;; → all pure fns that read users
+```
+
+Level 2 docs cannot become stale — they are derived from live code.
+If the function changes, the docs change with it. No maintenance.
+
+#### Gradual Specs (Not Static Typing)
+
+Donjure is dynamically typed. No static type system. But specs
+validate at boundaries — what goes in, what comes out:
+
+```clojure
+;; NOT static typing — rigid, one shape forever
+;; User user = new User("Alice", 30);
+
+;; Gradual specs — validate at boundaries, flexible inside
+(defn process-user
+  {:spec-in  User
+   :spec-out ProcessedUser}
+  [user]
+  ;; Inside: user is just a map. Full flexibility.
+  (assoc user :processed true))
+
+;; When instrumented, Donjure validates on entry and exit.
+;; Error messages tell WHAT is wrong, not just THAT something is wrong:
+;; → {:name failed string? (got nil)
+;;    :age  failed pos-int? (got -5)}
+;; The LLM reads this and knows exactly what to fix.
+```
+
+Static types say THAT something is wrong.
+Specs say WHAT is wrong.
+For an LLM fixing its own code, WHAT is 10x more useful.
+
+Strict typing can be added LATER as an optional layer (compile-time
+spec checking) without changing the language. The dynamic core stays.
+
 #### Gate: All phase1-2 tests green.
 
 ---
@@ -800,6 +994,10 @@ data + 5µs persistent index + 50µs WAL + 1µs delta send). Persist
 Isolate receives 32-byte structural deltas, writes git objects,
 updates HNSW and embeddings. Main Isolate is NEVER blocked by IO.
 
+**Critical: The Donjure state git repo is SEPARATE from your source
+code repo.** State goes to `getApplicationSupportDirectory()/homunculus/state/`.
+Your code is never touched. See Donjure-Git.md for details.
+
 #### Write-Ahead Log — Zero-Loss Guarantee
 
 Git flushes every 1-5 seconds. The WAL ensures zero state loss:
@@ -830,6 +1028,18 @@ cold start <50ms, swap! total sync <100µs, zero SQLite dependency.
 ---
 
 ### Phase 4: Transducers (Week 5-6)
+
+Transducers are THE universal computation primitive in Donjure.
+Not a performance optimization — the foundation of everything.
+
+A transducer separates WHAT transformation to apply from WHERE
+data comes from and WHERE it goes. This single separation enables:
+composable themes (transducers on UI data), LLM stream processing
+(transducers on token streams), distributed computation (transducers
+across nodes), and self-modifying cognition (transducers as thought).
+
+See **Donjure-Fabric.md** for the full vision of transducers as
+substrate-independent computation.
 
 Clojure's composable data transformation pipeline.
 
@@ -2697,11 +2907,22 @@ Donjure s-expression
   → 2D scene graph (games, simulations, creative coding)
   → 3D scene graph (data viz, embedding spaces)
   → Render directly to Impeller (no Flutter overhead)
+  → Transducers as universal computation primitive
+  → Fabric distributes across any substrate
   → All versioned in Git — code, state, indexes, scenes
   → All queryable — range, text, vector similarity
   → All traceable — provenance from pixel to LLM call
   → Time-travel through everything
   → The Homunculus
+
+The four separations make it substrate-independent:
+  Transducer:    transformation ≠ transport
+  Effect:        intent ≠ execution
+  Hash:          value ≠ location
+  Persistent:    identity ≠ state
+
+Same code: local, distributed, quantum-verified, self-modifying.
+See Donjure-Fabric.md.
 ```
 
 This is how Homunculus uses Donjure for self-evolving apps:
@@ -2876,10 +3097,12 @@ dart run test/benchmark/run.dart    # performance
 4. Benchmarks: persistent ops within 3x of Dart native
 5. Transducer early termination: `(into [] (comp (filter p) (take 10)) big-coll)` examines only ~25 elements
 6. Git persistence: zero-loss (WAL), cold start <50ms, swap! sync <100µs total
-7. Store queries: persistent sorted-map range <10µs, inverted index search <100µs, HNSW <5ms. No SQLite.
+7. Store queries: persistent sorted-map range <10µs, inverted index <100µs, HNSW <5ms. No SQLite.
 8. Knowledge graph: graph/impact and graph/context return correct results
-8. Effect system: same code runs in production/test/replay mode
-9. Provenance: trace any value back to its origin LLM call
+9. Effect system: same code runs in production/test/replay mode
+10. Structured docs: `(doc fn)` returns auto-derived map (calls, reads, pure, provenance)
+11. Gradual specs: instrumented fns reject invalid input with descriptive error maps
+12. Provenance: trace any value back to its origin LLM call
 
 ### Platform Layer (Phases 9-14)
 6. Self-healing: LLM error → rollback → fix → success in ≤3 retries

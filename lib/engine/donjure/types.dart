@@ -4,7 +4,7 @@
 // Phase 3: These become proper persistent data structures (HAMT, etc.)
 // For now they wrap Dart collections with immutable semantics.
 
-import 'evaluator.dart' show EvalException;
+import 'evaluator.dart' show Closure, EvalException;
 
 /// Interned keyword — self-evaluating, callable as map lookup.
 ///
@@ -215,6 +215,85 @@ class DjHashSet {
   int get hashCode => Object.hashAllUnordered(_items.whereType<Object>());
 }
 
+/// Donjure atom — mutable reference with watches.
+class DjAtom {
+  Object? _value;
+  final Map<Object, Function> _watches = {};
+
+  DjAtom(this._value);
+
+  Object? get value => _value;
+
+  Object? reset(Object? newVal) {
+    final old = _value;
+    _value = newVal;
+    _notifyWatches(old, newVal);
+    return newVal;
+  }
+
+  bool compareAndSet(Object? expected, Object? newVal) {
+    if (_value != expected) return false;
+    final old = _value;
+    _value = newVal;
+    _notifyWatches(old, newVal);
+    return true;
+  }
+
+  void addWatch(Object key, Function f) {
+    _watches[key] = f;
+  }
+
+  void removeWatch(Object key) {
+    _watches.remove(key);
+  }
+
+  void _notifyWatches(Object? oldVal, Object? newVal) {
+    for (final entry in _watches.entries) {
+      Function.apply(entry.value, [entry.key, this, oldVal, newVal]);
+    }
+  }
+
+  @override
+  String toString() => '#<atom: ${_printValue(_value)}>';
+}
+
+/// Signal thrown by `recur` to rebind loop variables.
+class RecurSignal {
+  final List<Object?> args;
+  RecurSignal(this.args);
+}
+
+/// Multi-arity function — dispatches on argument count.
+class MultiFn {
+  final String? name;
+  final Map<int, Closure> _arities = {};
+  Closure? _variadic;
+
+  MultiFn(this.name);
+
+  void addArity(Closure closure) {
+    if (closure.hasRest) {
+      _variadic = closure;
+    } else {
+      _arities[closure.fixedArgs] = closure;
+    }
+  }
+
+  Closure resolve(int argCount) {
+    final exact = _arities[argCount];
+    if (exact != null) return exact;
+    if (_variadic != null && argCount >= _variadic!.fixedArgs) return _variadic!;
+    throw EvalException(
+      'no matching arity $argCount for ${name ?? "fn"}',
+      argCount,
+    );
+  }
+
+  @override
+  String toString() =>
+      '#<multifn:${name ?? "anon"}:arities=${_arities.keys.toList()}>';
+}
+
 /// Print helper for Donjure values.
 String _printValue(Object? value) {
   if (value == null) return 'nil';
@@ -225,5 +304,6 @@ String _printValue(Object? value) {
   if (value is DjVector) return value.toString();
   if (value is DjHashMap) return value.toString();
   if (value is DjHashSet) return value.toString();
+  if (value is DjAtom) return value.toString();
   return value.toString();
 }

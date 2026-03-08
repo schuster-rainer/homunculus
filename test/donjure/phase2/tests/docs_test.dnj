@@ -1,0 +1,45 @@
+;; Tests for structured docs — doc metadata, doc, find-doc
+
+(register-test "defn with doc metadata" (fn []
+  (do
+    (defn greet
+      {:doc "Returns a greeting"
+       :tags [:string :pure]}
+      [name]
+      (str "Hello, " name))
+    (assert-true (= "Hello, Alice" (greet "Alice")) "defn with meta works"))))
+
+(register-test "doc returns metadata" (fn []
+  (do
+    (defn greet2
+      {:doc "A greeting function"
+       :args {:name "The person's name"}
+       :returns "A greeting string"}
+      [name]
+      (str "Hi, " name))
+    (let [d (doc greet2)]
+      (assert-true (= "A greeting function" (:doc d)) "doc returns doc string")))))
+
+(register-test "doc auto-derives args" (fn []
+  (do
+    (defn add-nums [x y] (+ x y))
+    (let [d (doc add-nums)]
+      (assert-true (= [:x :y] (:args-list d)) "doc derives args")))))
+
+(register-test "defn without meta still works" (fn []
+  (do
+    (defn plain-fn [x] (* x 2))
+    (assert-true (= 10 (plain-fn 5)) "plain defn works")
+    (let [d (doc plain-fn)]
+      (assert-true (= [:x] (:args-list d)) "plain fn has args-list")))))
+
+(register-test "find-doc by string" (fn []
+  (do
+    (defn searchable-fn
+      {:doc "This function does greeting stuff"}
+      [x] x)
+    (let [results (find-doc "greeting")]
+      (assert-true (> (count results) 0) "find-doc finds match")))))
+
+(register-test "doc on undocumented returns nil" (fn []
+  (assert-true (nil? (doc some-undefined-thing)) "doc on undefined")))

@@ -1,0 +1,42 @@
+;; Math and comparison tests
+
+;; Arithmetic (already in nukata, but verify they work)
+(register-test "addition" (fn [] (assert-true (= 5 (+ 2 3)) "addition")))
+(register-test "subtraction" (fn [] (assert-true (= 3 (- 5 2)) "subtraction")))
+(register-test "multiplication" (fn [] (assert-true (= 12 (* 3 4)) "multiplication")))
+(register-test "multi-arg +" (fn [] (assert-true (= 10 (+ 1 2 3 4)) "multi-arg +")))
+
+;; inc / dec
+(register-test "inc" (fn [] (assert-true (= 2 (inc 1)) "inc")))
+(register-test "dec" (fn [] (assert-true (= 0 (dec 1)) "dec")))
+
+;; abs
+(register-test "abs positive" (fn [] (assert-true (= 5 (abs 5)) "abs positive")))
+(register-test "abs negative" (fn [] (assert-true (= 5 (abs -5)) "abs negative")))
+
+;; Comparisons returning true/false
+(register-test "= equal" (fn [] (assert-true (= 1 1) "= equal")))
+(register-test "= not equal" (fn [] (assert-true (not (= 1 2)) "= not equal")))
+(register-test "= vectors" (fn [] (assert-true (= [1 2] [1 2]) "= vectors")))
+(register-test "= maps" (fn [] (assert-true (= {:a 1} {:a 1}) "= maps")))
+(register-test "not=" (fn [] (assert-true (not= 1 2) "not=")))
+(register-test ">" (fn [] (assert-true (> 3 2) ">")))
+(register-test ">=" (fn [] (assert-true (>= 3 3) ">=")))
+(register-test "<" (fn [] (assert-true (< 2 3) "<")))
+(register-test "<=" (fn [] (assert-true (<= 3 3) "<=")))
+
+;; Numeric predicates
+(register-test "pos?" (fn [] (assert-true (pos? 1) "pos?")))
+(register-test "neg?" (fn [] (assert-true (neg? -1) "neg?")))
+(register-test "zero?" (fn [] (assert-true (zero? 0) "zero?")))
+(register-test "even?" (fn [] (assert-true (even? 4) "even?")))
+(register-test "odd?" (fn [] (assert-true (odd? 3) "odd?")))
+
+;; max / min
+(register-test "max" (fn [] (assert-true (= 5 (max 1 5 3)) "max")))
+(register-test "min" (fn [] (assert-true (= 1 (min 5 1 3)) "min")))
+
+;; Logic
+(register-test "not true" (fn [] (assert-true (= false (not true)) "not true")))
+(register-test "not false" (fn [] (assert-true (= true (not false)) "not false")))
+(register-test "not nil" (fn [] (assert-true (= true (not nil)) "not nil")))

@@ -1,0 +1,29 @@
+;; Atom tests — mutable references
+
+(register-test "atom create and deref"
+  (fn [] (let [a (atom 42)] (assert-true (= 42 (deref a)) "atom create and deref"))))
+
+(register-test "reset!"
+  (fn [] (let [a (atom 0)]
+    (reset! a 99)
+    (assert-true (= 99 (deref a)) "reset!"))))
+
+(register-test "swap!"
+  (fn [] (let [a (atom 0)]
+    (swap! a inc)
+    (assert-true (= 1 (deref a)) "swap!"))))
+
+(register-test "swap! with args"
+  (fn [] (let [a (atom 10)]
+    (swap! a + 5)
+    (assert-true (= 15 (deref a)) "swap! with args"))))
+
+(register-test "compare-and-set! success"
+  (fn [] (let [a (atom 1)]
+    (assert-true (compare-and-set! a 1 2) "compare-and-set! success")
+    (assert-true (= 2 (deref a)) "compare-and-set! new value"))))
+
+(register-test "compare-and-set! fail"
+  (fn [] (let [a (atom 1)]
+    (assert-true (not (compare-and-set! a 99 2)) "compare-and-set! fail")
+    (assert-true (= 1 (deref a)) "compare-and-set! unchanged"))))

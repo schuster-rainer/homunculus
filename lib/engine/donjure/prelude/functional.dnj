@@ -1,0 +1,39 @@
+;; Donjure functional programming utilities
+
+(defn partial [f &rest initial-args]
+  (fn [&rest more-args]
+    (apply f (concat initial-args more-args))))
+
+(defn comp [&rest fns]
+  (if (empty? fns)
+    identity
+    (let [reversed-fns (reverse fns)]
+      (fn [&rest args]
+        (let [first-result (apply (first reversed-fns) args)]
+          (reduce (fn [acc f] (f acc)) first-result (rest reversed-fns)))))))
+
+(defn complement [f]
+  (fn [&rest args]
+    (not (apply f args))))
+
+(defn juxt [&rest fns]
+  (fn [&rest args]
+    (map (fn [f] (apply f args)) fns)))
+
+(defn constantly [val]
+  (fn [&rest args] val))
+
+(defn fnil [f default-val]
+  (fn [x &rest args]
+    (apply f (conj [( if (nil? x) default-val x)] args))))
+
+(defn memoize [f]
+  (let [cache (atom {})]
+    (fn [&rest args]
+      (let [key (vec args)
+            cached (get (deref cache) key)]
+        (if (nil? cached)
+          (let [result (apply f args)]
+            (swap! cache assoc key result)
+            result)
+          cached)))))

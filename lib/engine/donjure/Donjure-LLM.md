@@ -403,6 +403,19 @@ eval → render. User sees nothing until everything is done.
 With transducers: each expression renders immediately. UI builds up
 while the LLM is still generating. On error, pipeline stops instantly.
 
+Because UI elements are data (maps) and the theme/responsive/accessibility
+system is also a transducer pipeline (see Donjure-Graphics.md), the LLM
+stream flows directly into the visual pipeline:
+
+```
+LLM tokens → parse → eval → UI data → theme xf → responsive xf → render
+             ^^^^^^^^^^^^   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+             already here   same pipeline that handles user interactions
+```
+
+One unified data flow. Streaming, theming, responsive, accessibility —
+all transducer composition. No special cases.
+
 ### 3. Training Data Pipeline
 
 ```clojure

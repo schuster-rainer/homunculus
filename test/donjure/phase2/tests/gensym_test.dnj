@@ -1,0 +1,42 @@
+;; Tests for gensym — unique symbol generation and macro hygiene
+
+(register-test "gensym returns unique symbols"
+  (fn [] (do
+    (let [a (gensym)
+          b (gensym)]
+      (assert-true (not (= a b)) "gensym returns unique symbols")))))
+
+(register-test "gensym with prefix"
+  (fn [] (do
+    (let [s (gensym "coll")]
+      (assert-true (symbol? s) "gensym returns a symbol")
+      ;; symbol name should start with prefix
+      (assert-true (string-contains? (str s) "coll") "gensym uses prefix")))))
+
+(register-test "gensym without prefix uses G"
+  (fn [] (do
+    (let [s (gensym)]
+      (assert-true (string-contains? (str s) "G") "default prefix is G")))))
+
+(register-test "gensym symbols are unique across calls"
+  (fn [] (do
+    (let [syms (map (fn [_] (gensym "x")) [1 2 3 4 5])]
+      (assert-true (= 5 (count (set syms))) "all 5 symbols are distinct")))))
+
+;; Macro hygiene: nested doseq should not clobber variables
+(register-test "nested doseq does not clobber"
+  (fn [] (do
+    (def result-acc (atom []))
+    (doseq [x [1 2]]
+      (doseq [y [10 20]]
+        (swap! result-acc conj (+ x y))))
+    (assert-true (= [11 21 12 22] (deref result-acc)) "nested doseq works"))))
+
+;; Macro hygiene: doseq inside dotimes
+(register-test "doseq inside dotimes"
+  (fn [] (do
+    (def iter-count (atom 0))
+    (dotimes [i 3]
+      (doseq [x [1 2]]
+        (swap! iter-count inc)))
+    (assert-true (= 6 (deref iter-count)) "3 * 2 = 6 iterations"))))
