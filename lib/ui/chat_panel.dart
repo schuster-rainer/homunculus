@@ -85,7 +85,7 @@ class _ChatPanelState extends State<ChatPanel> {
         Container(
           margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           decoration: BoxDecoration(
-            color: colors.inputBg,
+            color: colors.inputBg.withValues(alpha: 0.85),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: _submitting

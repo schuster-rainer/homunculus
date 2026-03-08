@@ -40,57 +40,59 @@ class _CanvasScreenState extends State<CanvasScreen> {
     final colors = Theme.of(context).extension<HomunculusColors>()!;
 
     return Scaffold(
-      body: Column(
+      body: Stack(
+        fit: StackFit.expand,
         children: [
-          // ── Canvas area ──────────────────────────────────────────
-          Expanded(
-            flex: 3,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                // Matrix rain background — subtle
-                Container(
-                  color: colors.canvasBg,
-                  child: const MatrixRain(opacity: 0.45),
-                ),
-                // Widget content on top
-                _buildCanvas(colors),
-                // Title watermark top-left
-                Positioned(top: 16, left: 20, child: _buildTitle(colors)),
-              ],
-            ),
-          ),
-          // ── Divider with neon gradient glow ──────────────────────
+          // ── Full-screen canvas area ────────────────────────────────
           Container(
-            height: 1,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  colors.accentSecondary.withValues(alpha: 0.0),
-                  colors.accent.withValues(alpha: 0.6),
-                  colors.accentSecondary.withValues(alpha: 0.6),
-                  colors.accentTertiary.withValues(alpha: 0.0),
-                ],
-              ),
-            ),
+            color: colors.canvasBg,
+            child: const MatrixRain(opacity: 0.45),
           ),
-          // ── Chat panel ───────────────────────────────────────────
-          Expanded(
-            flex: 2,
-            child: Container(
-              color: colors.panelBg,
-              child: ChatPanel(
-                history: widget.bridge.history
-                    .map(
-                      (e) => ChatEntry(
-                        input: e.input,
-                        output: e.displayResult,
-                        isError: e.isError,
-                      ),
-                    )
-                    .toList(),
-                onSubmit: _onSubmit,
-              ),
+          // Widget content on top
+          _buildCanvas(colors),
+          // Title watermark top-left
+          Positioned(top: 16, left: 20, child: _buildTitle(colors)),
+          // ── Chat panel overlay at bottom ────────────────────────────
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: MediaQuery.of(context).size.height * 0.4,
+            child: Column(
+              children: [
+                // Neon gradient divider
+                Container(
+                  height: 1,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        colors.accentSecondary.withValues(alpha: 0.0),
+                        colors.accent.withValues(alpha: 0.6),
+                        colors.accentSecondary.withValues(alpha: 0.6),
+                        colors.accentTertiary.withValues(alpha: 0.0),
+                      ],
+                    ),
+                  ),
+                ),
+                // Transparent chat panel
+                Expanded(
+                  child: Container(
+                    color: colors.panelBg.withValues(alpha: 0.75),
+                    child: ChatPanel(
+                      history: widget.bridge.history
+                          .map(
+                            (e) => ChatEntry(
+                              input: e.input,
+                              output: e.displayResult,
+                              isError: e.isError,
+                            ),
+                          )
+                          .toList(),
+                      onSubmit: _onSubmit,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],

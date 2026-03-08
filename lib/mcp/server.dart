@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:mcp_dart/mcp_dart.dart';
@@ -68,7 +69,8 @@ class HomunculusMcpServer {
 
   void _registerTools(McpServer server) {
     // Level 1: Lisp runtime
-    registerEvalTool(server, bridge);
+    registerEvalTool(server, bridge, projectRoot);
+    registerStreamEvalTool(server, bridge, projectRoot);
     registerStateTools(server, atoms);
 
     // Session management
@@ -115,6 +117,30 @@ class HomunculusMcpServer {
               'text':
                   env.entries.map((e) => '${e.key}: ${e.value}').join('\n'),
               'mimeType': 'text/plain',
+            }),
+          ],
+        );
+      },
+    );
+
+    server.registerResource(
+      'widget-bindings',
+      'homunculus://source/widget_bindings',
+      (
+        mimeType: 'text/x-dart',
+        description: 'Current widget_bindings.dart source code'
+      ),
+      (uri, extra) async {
+        final file =
+            File('$projectRoot/lib/widgets/widget_bindings.dart');
+        final content =
+            await file.exists() ? await file.readAsString() : '// not found';
+        return ReadResourceResult(
+          contents: [
+            ResourceContents.fromJson({
+              'uri': uri.toString(),
+              'text': content,
+              'mimeType': 'text/x-dart',
             }),
           ],
         );
