@@ -1,4 +1,4 @@
-;; Tests for structured docs — doc metadata, doc, find-doc
+;; Tests for structured docs — doc metadata, doc, find-doc, print-doc
 
 (register-test "defn with doc metadata" (fn []
   (do
@@ -43,3 +43,39 @@
 
 (register-test "doc on undocumented returns nil" (fn []
   (assert-true (nil? (doc some-undefined-thing)) "doc on undefined")))
+
+;; Map query find-doc tests
+
+(register-test "find-doc by tag" (fn []
+  (let [results (find-doc {:tags :pure})]
+    (assert-true (> (count results) 0) "find-doc {:tags :pure} finds results"))))
+
+(register-test "find-doc by tag :sequence" (fn []
+  (let [results (find-doc {:tags :sequence})]
+    (assert-true (some (fn [x] (= x (quote map))) results) "find-doc finds map in :sequence")
+    (assert-true (some (fn [x] (= x (quote filter))) results) "find-doc finds filter in :sequence"))))
+
+(register-test "find-doc by tag :functional" (fn []
+  (let [results (find-doc {:tags :functional})]
+    (assert-true (some (fn [x] (= x (quote partial))) results) "find-doc finds partial in :functional"))))
+
+(register-test "find-doc by tag :threading" (fn []
+  (let [results (find-doc {:tags :threading})]
+    (assert-true (some (fn [x] (= x (quote ->))) results) "find-doc finds -> in :threading"))))
+
+;; Prelude functions have docs
+
+(register-test "prelude map has doc" (fn []
+  (let [d (doc map)]
+    (assert-true (not (nil? (:doc d))) "map has :doc")
+    (assert-true (some (fn [x] (= x :sequence)) (:tags d)) "map tagged :sequence"))))
+
+(register-test "prelude get-in has doc" (fn []
+  (let [d (doc get-in)]
+    (assert-true (not (nil? (:doc d))) "get-in has :doc")
+    (assert-true (some (fn [x] (= x :assoc-in)) (:see-also d)) "get-in see-also has :assoc-in"))))
+
+(register-test "macro when has doc" (fn []
+  (let [d (doc when)]
+    (assert-true (not (nil? (:doc d))) "when has :doc")
+    (assert-true (some (fn [x] (= x :control)) (:tags d)) "when tagged :control"))))

@@ -1,21 +1,21 @@
 ;; Donjure nested data structure operations
 
-(defn get-in [m ks]
+(defn get-in {:doc "Get value at nested key path" :tags [:collection :pure] :see-also [:assoc-in :update-in]} [m ks]
   (reduce (fn [acc k] (get acc k)) m ks))
 
-(defn assoc-in [m ks v]
+(defn assoc-in {:doc "Set value at nested key path, creating maps as needed" :tags [:collection :pure] :see-also [:get-in :update-in]} [m ks v]
   (let [k (first ks)
         rest-ks (rest ks)]
     (if (empty? rest-ks)
       (assoc m k v)
       (assoc m k (assoc-in (get m k {}) rest-ks v)))))
 
-(defn update [m k f &rest args]
+(defn update {:doc "Update value at key by applying f" :tags [:collection :pure] :see-also [:update-in :assoc]} [m k f &rest args]
   (if (nil? args)
     (assoc m k (f (get m k)))
     (assoc m k (apply f (get m k) args))))
 
-(defn update-in [m ks f &rest args]
+(defn update-in {:doc "Update value at nested key path by applying f" :tags [:collection :pure] :see-also [:get-in :assoc-in]} [m ks f &rest args]
   (let [k (first ks)
         rest-ks (rest ks)]
     (if (empty? rest-ks)

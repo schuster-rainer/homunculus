@@ -297,23 +297,67 @@ Effects separate WHAT code wants from HOW it executes.
 
 ## Structured Docs
 
-Docs as queryable data, auto-derived from code.
+Docs as queryable data. Level 1 (manual metadata) is fully implemented.
+All prelude functions and macros are documented.
 
 | Function | Usage | Description |
 |----------|-------|-------------|
 | `doc` | `(doc my-fn)` | Get doc metadata map |
+| `print-doc` | `(print-doc my-fn)` | Pretty-print doc metadata |
 | `find-doc` | `(find-doc "greeting")` | Search docs by string |
+| `find-doc` | `(find-doc {:tags :pure})` | Search by metadata field |
+
+### Standard Metadata Keys
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `:doc` | string | Description |
+| `:args` | map | Per-arg docs `{:name "desc"}` |
+| `:args-list` | vector | Auto-derived `[:x :y]` (set by defn) |
+| `:returns` | string | Return description |
+| `:examples` | vector | Example strings |
+| `:tags` | vector | Keywords like `:pure :sequence :collection` |
+| `:see-also` | vector | Related function keywords `[:filter :remove]` |
+
+### Usage
 
 ```clojure
+;; Define with docs
 (defn greet
   {:doc "Greets a person"
-   :tags [:string :pure]}
+   :tags [:string :pure]
+   :see-also [:str]}
   [name]
   (str "Hello, " name))
 
+;; Get raw metadata map
 (doc greet)
-;; → {:doc "Greets a person" :tags [:string :pure] :args-list [:name]}
+;; → {:doc "Greets a person" :tags [:string :pure] :see-also [:str] :args-list [:name]}
+
+;; Pretty-print
+(print-doc greet)
+;; greet — Greets a person
+;;   Args: [:name]
+;;   Tags: [:string :pure]
+;;   See also: [:str]
+
+;; Search by string
+(find-doc "greeting")  ;; → [greet searchable-fn ...]
+
+;; Search by tag
+(find-doc {:tags :pure})       ;; → all pure functions
+(find-doc {:tags :sequence})   ;; → map, filter, reduce, ...
+(find-doc {:tags :threading})  ;; → ->, ->>, as->, some->
 ```
+
+### Notes
+
+- `:see-also` uses keywords (not symbols) because symbols in metadata maps
+  get evaluated, and forward references cause `void variable` errors.
+- `contains?` on vectors checks by index. Use `some` for value membership.
+- Macros don't go through `defn` — their docs are registered manually via
+  `(swap! *doc-registry* assoc (quote when) {:doc "..."})`.
+- `defn` without explicit metadata still registers `:args-list`.
 
 ## Gradual Specs
 

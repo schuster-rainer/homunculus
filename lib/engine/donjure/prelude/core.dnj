@@ -119,3 +119,18 @@
         `(let [,v-sym ,x] (if (nil? ,v-sym) nil (some-> (,form ,v-sym) ,@remaining)))
         `(let [,v-sym ,x] (if (nil? ,v-sym) nil (some-> (,(car form) ,v-sym ,@(cdr form)) ,@remaining)))))
     x))
+
+;; Register macro docs (macros don't go through defn, so manual registration)
+;; Use (quote sym) to get the symbol, not the macro value.
+(do
+  (swap! *doc-registry* assoc (quote when) {:doc "Evaluate body when test is truthy" :args-list [:test :body] :tags [:control]})
+  (swap! *doc-registry* assoc (quote when-not) {:doc "Evaluate body when test is falsy" :args-list [:test :body] :tags [:control]})
+  (swap! *doc-registry* assoc (quote if-let) {:doc "Bind expr, evaluate then if truthy, else otherwise" :args-list [:bindings :then :else] :tags [:control :binding]})
+  (swap! *doc-registry* assoc (quote when-let) {:doc "Bind expr, evaluate body if truthy" :args-list [:bindings :body] :tags [:control :binding]})
+  (swap! *doc-registry* assoc (quote cond%) {:doc "Multi-branch conditional: (cond test1 expr1 :else default)" :args-list [:clauses] :tags [:control]})
+  (swap! *doc-registry* assoc (quote doseq) {:doc "Iterate over collection: (doseq [x coll] body)" :args-list [:bindings :body] :tags [:control :iteration]})
+  (swap! *doc-registry* assoc (quote dotimes) {:doc "Repeat n times: (dotimes [i n] body)" :args-list [:bindings :body] :tags [:control :iteration]})
+  (swap! *doc-registry* assoc (quote ->) {:doc "Thread-first: insert x as first arg in each form" :args-list [:x :forms] :tags [:threading]})
+  (swap! *doc-registry* assoc (quote ->>) {:doc "Thread-last: insert x as last arg in each form" :args-list [:x :forms] :tags [:threading]})
+  (swap! *doc-registry* assoc (quote as->) {:doc "Thread with named binding: (as-> expr sym forms)" :args-list [:expr :sym :forms] :tags [:threading]})
+  (swap! *doc-registry* assoc (quote some->) {:doc "Nil-safe thread-first: short-circuit on nil" :args-list [:x :forms] :tags [:threading]}))

@@ -2,8 +2,7 @@
 ;; Effects separate WHAT code wants from HOW it executes.
 ;; Same code runs in production, test, and replay.
 
-;; (effect type data) → {:type type :data data}
-(defn effect [type data]
+(defn effect {:doc "Create an effect descriptor" :tags [:effect :pure]} [type data]
   {:type type :data data})
 
 ;; (do-effects & effect-forms) → vector of effect maps
@@ -13,10 +12,7 @@
 ;; Since defmacro with varargs collection is complex,
 ;; we use a Dart-level variadic function.
 
-;; (run-with-effects effects handlers)
-;; Executes each effect by looking up its :type in the handlers map.
-;; Unhandled effects are silently skipped.
-(defn run-with-effects [effects handlers]
+(defn run-with-effects {:doc "Execute effects by dispatching to handler map" :tags [:effect]} [effects handlers]
   (loop [idx 0]
     (when (not (= idx (count effects)))
       (let [e (nth effects idx)
@@ -25,8 +21,5 @@
           (handler (:data e))))
       (recur (inc idx)))))
 
-;; (test-effects effects pred)
-;; Runs pred on the effects vector, returns the result.
-;; For testing: assert on collected effects without executing them.
-(defn test-effects [effects pred]
+(defn test-effects {:doc "Assert on collected effects without executing them" :tags [:effect :testing :pure]} [effects pred]
   (pred effects))
