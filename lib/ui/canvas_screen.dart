@@ -94,6 +94,16 @@ class _CanvasScreenState extends State<CanvasScreen> {
 
   void _onBridgeUpdate() => setState(() {});
 
+  List<String> _buildCompletions() {
+    final env = widget.bridge.engine.getEnvironment();
+    final result = env.keys
+        .where((k) => !k.startsWith('*') && !k.startsWith('#'))
+        .toList()
+      ..sort();
+    debugPrint('[Autocomplete] ${result.length} completions available');
+    return result;
+  }
+
   Future<void> _onSubmit(String input) async {
     if (_chatMode) {
       await _streamEval.send(input);
@@ -185,6 +195,8 @@ class _CanvasScreenState extends State<CanvasScreen> {
                       streamingText: _streamEval.isStreaming
                           ? _streamEval.streamedText
                           : null,
+                      completions:
+                          _chatMode ? const [] : _buildCompletions(),
                     ),
                   ),
                 ),

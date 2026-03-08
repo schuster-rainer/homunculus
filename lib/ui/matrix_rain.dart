@@ -24,6 +24,10 @@ class _MatrixRainState extends State<MatrixRain>
   final _rng = Random();
   Size _lastSize = Size.zero;
 
+  // Pointer-driven parallax
+  Offset _pointer = Offset.zero; // normalized -1..1 from center
+  Offset _smoothPointer = Offset.zero; // lerped for smoothness
+
   // Shader post-processing
   ui.FragmentProgram? _shaderProgram;
   ui.FragmentShader? _shader;
@@ -62,6 +66,12 @@ class _MatrixRainState extends State<MatrixRain>
   void _onTick() {
     if (!mounted) return;
     setState(() {
+      // Smooth pointer lerp for buttery parallax
+      _smoothPointer = Offset(
+        _smoothPointer.dx + (_pointer.dx - _smoothPointer.dx) * 0.08,
+        _smoothPointer.dy + (_pointer.dy - _smoothPointer.dy) * 0.08,
+      );
+
       for (final layer in _layers) {
         for (final col in layer.columns) {
           col.tick(_rng, layer.glyphs, _lastSize.height);
@@ -162,43 +172,61 @@ class _MatrixRainState extends State<MatrixRain>
     final colors = Theme.of(context).extension<HomunculusColors>()!;
     final elapsed = DateTime.now().millisecondsSinceEpoch / 1000.0;
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final size = Size(constraints.maxWidth, constraints.maxHeight);
-        _initLayers(size);
-
-        final rainPaint = CustomPaint(
-          size: size,
-          painter: _MatrixPainter(
-            layers: _layers,
-            baseColor: colors.matrixColor,
-            sparkColors: [
-              HomunculusTheme.neonCyan,
-              HomunculusTheme.neonPink,
-              HomunculusTheme.neonYellow,
-            ],
-            opacity: widget.opacity,
-          ),
+    return MouseRegion(
+      onHover: (event) {
+        final size = _lastSize;
+        if (size.isEmpty) return;
+        // Normalize to -1..1 from center
+        _pointer = Offset(
+          (event.localPosition.dx / size.width - 0.5) * 2.0,
+          (event.localPosition.dy / size.height - 0.5) * 2.0,
         );
-
-        // Apply shader post-processing if available
-        if (_shader != null &&
-            !_shaderFailed &&
-            ui.ImageFilter.isShaderFilterSupported) {
-          _shader!
-            ..setFloat(0, size.width) // u_size.x
-            ..setFloat(1, size.height) // u_size.y
-            // sampler 0 is auto-injected
-            ..setFloat(2, elapsed); // u_time
-
-          return ImageFiltered(
-            imageFilter: ui.ImageFilter.shader(_shader!),
-            child: rainPaint,
-          );
-        }
-
-        return rainPaint;
       },
+      onExit: (_) => _pointer = Offset.zero,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final size = Size(constraints.maxWidth, constraints.maxHeight);
+          _initLayers(size);
+
+          // Parallax offsets: far=4px, mid=10px, near=20px
+          const layerShifts = [4.0, 10.0, 20.0];
+
+          final rainPaint = CustomPaint(
+            size: size,
+            painter: _MatrixPainter(
+              layers: _layers,
+              baseColor: colors.matrixColor,
+              sparkColors: [
+                HomunculusTheme.neonCyan,
+                HomunculusTheme.neonPink,
+                HomunculusTheme.neonYellow,
+              ],
+              opacity: widget.opacity,
+              parallax: _smoothPointer,
+              layerShifts: layerShifts,
+              time: elapsed,
+            ),
+          );
+
+          // Apply shader post-processing if available
+          if (_shader != null &&
+              !_shaderFailed &&
+              ui.ImageFilter.isShaderFilterSupported) {
+            _shader!
+              ..setFloat(0, size.width) // u_size.x
+              ..setFloat(1, size.height) // u_size.y
+              // sampler 0 is auto-injected
+              ..setFloat(2, elapsed); // u_time
+
+            return ImageFiltered(
+              imageFilter: ui.ImageFilter.shader(_shader!),
+              child: rainPaint,
+            );
+          }
+
+          return rainPaint;
+        },
+      ),
     );
   }
 }
@@ -280,12 +308,18 @@ class _MatrixPainter extends CustomPainter {
   final Color baseColor;
   final List<Color> sparkColors;
   final double opacity;
+  final Offset parallax;
+  final List<double> layerShifts;
+  final double time;
 
   _MatrixPainter({
     required this.layers,
     required this.baseColor,
     required this.sparkColors,
     required this.opacity,
+    required this.parallax,
+    required this.layerShifts,
+    required this.time,
   });
 
   @override
@@ -295,9 +329,18 @@ class _MatrixPainter extends CustomPainter {
       final layer = layers[li];
       final cellH = layer.fontSize + 2.0;
 
+      // Parallax shift for this depth layer
+      final shift = li < layerShifts.length ? layerShifts[li] : 0.0;
+      final px = parallax.dx * shift;
+      final py = parallax.dy * shift * 0.5; // less vertical shift
+
       for (final col in layer.columns) {
+        // Organic sway: gentle sine wave per column, unique phase
+        final sway = sin(time * 0.4 + col.x * 0.03) * (2.0 + li * 1.5);
+        final colX = col.x + px + sway;
+
         for (int i = 0; i < col.chars.length; i++) {
-          final cy = col.y - i * cellH;
+          final cy = col.y - i * cellH + py;
           if (cy < -cellH || cy > size.height + cellH) continue;
 
           // Exponential fade for more natural trail
@@ -340,7 +383,7 @@ class _MatrixPainter extends CustomPainter {
             ),
             textDirection: TextDirection.ltr,
           )..layout();
-          tp.paint(canvas, Offset(col.x, cy));
+          tp.paint(canvas, Offset(colX, cy));
 
           // Head glow halo — draw a soft circle behind the head glyph
           if (isHead && alpha > 0.3) {
@@ -348,7 +391,7 @@ class _MatrixPainter extends CustomPainter {
               ..color = baseColor.withValues(alpha: alpha * 0.15)
               ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
             canvas.drawCircle(
-              Offset(col.x + layer.fontSize * 0.4, cy + layer.fontSize * 0.5),
+              Offset(colX + layer.fontSize * 0.4, cy + layer.fontSize * 0.5),
               layer.fontSize * 0.8,
               glowPaint,
             );
@@ -360,7 +403,7 @@ class _MatrixPainter extends CustomPainter {
               ..color = glyphColor.withValues(alpha: alpha * 0.25)
               ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
             canvas.drawCircle(
-              Offset(col.x + layer.fontSize * 0.4, cy + layer.fontSize * 0.5),
+              Offset(colX + layer.fontSize * 0.4, cy + layer.fontSize * 0.5),
               layer.fontSize * 0.6,
               sparkGlow,
             );

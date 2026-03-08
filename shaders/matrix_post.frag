@@ -91,6 +91,16 @@ float vignette(vec2 uv) {
     return 1.0 - dist * 0.8;
 }
 
+// ── Heat haze: subtle wave distortion for depth ─────────────────
+vec2 heatHaze(vec2 uv) {
+    // Two overlapping sine waves at different frequencies
+    float wave1 = sin(uv.y * 25.0 + u_time * 0.8) * 0.0008;
+    float wave2 = sin(uv.y * 40.0 - u_time * 0.5 + uv.x * 10.0) * 0.0004;
+    // Stronger near bottom (heat rises)
+    float strength = uv.y * uv.y;
+    return uv + vec2((wave1 + wave2) * strength, 0.0);
+}
+
 // ── Main composite ──────────────────────────────────────────────
 void main() {
     vec2 uv = FlutterFragCoord().xy / u_size;
@@ -98,6 +108,9 @@ void main() {
     #ifdef IMPELLER_TARGET_OPENGLES
     uv.y = 1.0 - uv.y;
     #endif
+
+    // Apply heat haze distortion
+    uv = heatHaze(uv);
 
     vec2 texel = 1.0 / u_size;
 
