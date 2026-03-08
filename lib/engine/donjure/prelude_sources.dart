@@ -496,9 +496,11 @@ const String _docs = r'''
                 (doseq [qk (keys query)]
                   (let [qv (get query qk)
                         mv (get meta qk)]
-                    (when (not (if (or (vector? mv) (set? mv))
-                                 (some (fn [x] (= x qv)) mv)
-                                 (= mv qv)))
+                    (when (not (if (set? mv)
+                                 (contains? mv qv)
+                                 (if (vector? mv)
+                                   (some (fn [x] (= x qv)) mv)
+                                   (= mv qv))))
                       (reset! all-match false))))
                 (when (deref all-match)
                   (swap! matches conj k))))))

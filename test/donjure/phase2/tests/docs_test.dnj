@@ -1,4 +1,7 @@
 ;; Tests for structured docs — doc metadata, doc, find-doc, print-doc
+;; 100% branch coverage
+
+;; === defn metadata ===
 
 (register-test "defn with doc metadata" (fn []
   (do
@@ -33,22 +36,75 @@
     (let [d (doc plain-fn)]
       (assert-true (= [:x] (:args-list d)) "plain fn has args-list")))))
 
-(register-test "find-doc by string" (fn []
+;; === doc / doc* ===
+
+(register-test "doc on undocumented returns nil" (fn []
+  (assert-true (nil? (doc some-undefined-thing)) "doc on undefined")))
+
+(register-test "doc on fn with no :doc key" (fn []
+  (do
+    (defn bare-fn [x] x)
+    (let [d (doc bare-fn)]
+      (assert-true (not (nil? d)) "bare-fn has registry entry")
+      (assert-true (nil? (:doc d)) "bare-fn has no :doc key")
+      (assert-true (= [:x] (:args-list d)) "bare-fn has :args-list")))))
+
+;; === find-doc string search ===
+
+(register-test "find-doc by string — match" (fn []
   (do
     (defn searchable-fn
       {:doc "This function does greeting stuff"}
       [x] x)
     (let [results (find-doc "greeting")]
-      (assert-true (> (count results) 0) "find-doc finds match")))))
+      (assert-true (> (count results) 0) "find-doc string match found")))))
 
-(register-test "doc on undocumented returns nil" (fn []
-  (assert-true (nil? (doc some-undefined-thing)) "doc on undefined")))
+(register-test "find-doc by string — no match" (fn []
+  (let [results (find-doc "zzz-nonexistent-zzz")]
+    (assert-true (= 0 (count results)) "find-doc string no match returns empty"))))
 
-;; Map query find-doc tests
+;; === find-doc map query ===
 
-(register-test "find-doc by tag" (fn []
+(register-test "find-doc map query — vector field match" (fn []
   (let [results (find-doc {:tags :pure})]
     (assert-true (> (count results) 0) "find-doc {:tags :pure} finds results"))))
+
+(register-test "find-doc map query — scalar field match" (fn []
+  (do
+    (defn scalar-doc-fn
+      {:doc "Exact match test" :custom-field "hello"}
+      [x] x)
+    (let [results (find-doc {:custom-field "hello"})]
+      (assert-true (some (fn [x] (= x (quote scalar-doc-fn))) results) "find-doc scalar match")))))
+
+(register-test "find-doc map query — no match" (fn []
+  (let [results (find-doc {:tags :zzz-nonexistent-tag})]
+    (assert-true (= 0 (count results)) "find-doc map no match returns empty"))))
+
+(register-test "find-doc map query — partial match fails" (fn []
+  (do
+    (defn partial-match-fn
+      {:doc "Partial" :tags [:aaa] :custom-field "bbb"}
+      [x] x)
+    ;; Query requires BOTH keys to match — :tags matches but :custom-field doesn't
+    (let [results (find-doc {:tags :aaa :custom-field "zzz"})]
+      (assert-true (not (some (fn [x] (= x (quote partial-match-fn))) results))
+        "find-doc partial match fails correctly")))))
+
+(register-test "find-doc map query — set field match" (fn []
+  (do
+    (defn set-field-fn
+      {:doc "Set test" :categories #{:a :b :c}}
+      [x] x)
+    (let [results (find-doc {:categories :b})]
+      (assert-true (some (fn [x] (= x (quote set-field-fn))) results)
+        "find-doc set field match")))))
+
+(register-test "find-doc non-string non-map query" (fn []
+  (let [results (find-doc 42)]
+    (assert-true (= 0 (count results)) "find-doc with int returns empty"))))
+
+;; === find-doc tag searches on prelude ===
 
 (register-test "find-doc by tag :sequence" (fn []
   (let [results (find-doc {:tags :sequence})]
@@ -63,14 +119,40 @@
   (let [results (find-doc {:tags :threading})]
     (assert-true (some (fn [x] (= x (quote ->))) results) "find-doc finds -> in :threading"))))
 
-;; Prelude functions have docs
+;; === print-doc branches ===
+
+(register-test "print-doc on undefined sym" (fn []
+  ;; Branch: meta is nil → prints "No docs for ..."
+  (assert-true (nil? (print-doc* (quote zzz-undefined-zzz))) "print-doc* undefined returns nil")))
+
+(register-test "print-doc with all fields" (fn []
+  (do
+    (defn fully-documented
+      {:doc "Full docs"
+       :args {:x "first arg" :y "second arg"}
+       :returns "sum of x and y"
+       :examples ["(fully-documented 1 2) ;=> 3"]
+       :tags [:math :pure]
+       :see-also [:add-nums]}
+      [x y]
+      (+ x y))
+    ;; Exercises all when-branches in print-doc*: args-list, args, returns, tags, examples, see-also
+    (assert-true (nil? (print-doc fully-documented)) "print-doc with all fields runs"))))
+
+(register-test "print-doc with minimal fields" (fn []
+  (do
+    (defn minimal-fn [x] x)
+    ;; Only :args-list auto-derived, no :args :returns :tags :examples :see-also
+    (assert-true (nil? (print-doc minimal-fn)) "print-doc with minimal fields runs"))))
+
+;; === prelude functions have docs ===
 
 (register-test "prelude map has doc" (fn []
   (let [d (doc map)]
     (assert-true (not (nil? (:doc d))) "map has :doc")
     (assert-true (some (fn [x] (= x :sequence)) (:tags d)) "map tagged :sequence"))))
 
-(register-test "prelude get-in has doc" (fn []
+(register-test "prelude get-in has doc and see-also" (fn []
   (let [d (doc get-in)]
     (assert-true (not (nil? (:doc d))) "get-in has :doc")
     (assert-true (some (fn [x] (= x :assoc-in)) (:see-also d)) "get-in see-also has :assoc-in"))))
@@ -79,3 +161,13 @@
   (let [d (doc when)]
     (assert-true (not (nil? (:doc d))) "when has :doc")
     (assert-true (some (fn [x] (= x :control)) (:tags d)) "when tagged :control"))))
+
+(register-test "prelude effect has doc" (fn []
+  (let [d (doc effect)]
+    (assert-true (not (nil? (:doc d))) "effect has :doc")
+    (assert-true (some (fn [x] (= x :effect)) (:tags d)) "effect tagged :effect"))))
+
+(register-test "prelude partial has doc" (fn []
+  (let [d (doc partial)]
+    (assert-true (not (nil? (:doc d))) "partial has :doc")
+    (assert-true (some (fn [x] (= x :functional)) (:tags d)) "partial tagged :functional"))))
