@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../eval_bridge.dart';
+import '../llm/claude_cli.dart';
+import '../llm/stream_evaluator.dart';
 import 'chat_panel.dart';
 import 'matrix_rain.dart';
 import 'theme.dart';
@@ -17,14 +19,36 @@ class CanvasScreen extends StatefulWidget {
 }
 
 class _CanvasScreenState extends State<CanvasScreen> {
+  late final StreamEvaluator _streamEval;
+  bool _chatMode = false; // false = REPL, true = Claude chat
+
   @override
   void initState() {
     super.initState();
     widget.bridge.addListener(_onBridgeUpdate);
+
+    final cli = ClaudeCli(
+      model: 'sonnet',
+      systemPrompt:
+          'You are Homunculus, a Lisp-driven Flutter runtime. '
+          'Respond ONLY with s-expressions. No markdown, no explanation. '
+          'Available bindings: text, column, row, center, padding, container, '
+          'card, button, icon, image, scaffold, stack, wrap, sized-box, '
+          'expanded, align, scroll, list-view, list-tile, divider, spacer, '
+          'text-field, slider, checkbox, switch-widget, icon-button, '
+          'gesture, inkwell, opacity, clip-rrect, rotate, scale. '
+          'State: (def! "name" value), (deref "name"), (swap! "name" fn). '
+          'Keyword args: (text "Hello" :size 24 :color "red" :bold true)',
+    );
+
+    _streamEval = StreamEvaluator(bridge: widget.bridge, cli: cli);
+    _streamEval.addListener(_onBridgeUpdate);
   }
 
   @override
   void dispose() {
+    _streamEval.removeListener(_onBridgeUpdate);
+    _streamEval.cancel();
     widget.bridge.removeListener(_onBridgeUpdate);
     super.dispose();
   }
@@ -32,7 +56,11 @@ class _CanvasScreenState extends State<CanvasScreen> {
   void _onBridgeUpdate() => setState(() {});
 
   Future<void> _onSubmit(String input) async {
-    await widget.bridge.eval(input);
+    if (_chatMode) {
+      await _streamEval.send(input);
+    } else {
+      await widget.bridge.eval(input);
+    }
   }
 
   @override
@@ -50,8 +78,13 @@ class _CanvasScreenState extends State<CanvasScreen> {
           ),
           // Widget content on top
           _buildCanvas(colors),
-          // Title watermark top-left
+          // Title watermark top-left + mode toggle top-right
           Positioned(top: 16, left: 20, child: _buildTitle(colors)),
+          Positioned(
+            top: 16,
+            right: 20,
+            child: _buildModeToggle(colors),
+          ),
           // ── Chat panel overlay at bottom ────────────────────────────
           Positioned(
             left: 0,
@@ -89,6 +122,10 @@ class _CanvasScreenState extends State<CanvasScreen> {
                           )
                           .toList(),
                       onSubmit: _onSubmit,
+                      chatMode: _chatMode,
+                      streamingText: _streamEval.isStreaming
+                          ? _streamEval.streamedText
+                          : null,
                     ),
                   ),
                 ),
@@ -96,6 +133,49 @@ class _CanvasScreenState extends State<CanvasScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildModeToggle(HomunculusColors colors) {
+    return GestureDetector(
+      onTap: () => setState(() => _chatMode = !_chatMode),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: colors.panelBg.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: (_chatMode ? colors.accentSecondary : colors.accent)
+                .withValues(alpha: 0.3),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              _chatMode ? Icons.chat_bubble_outline : Icons.terminal,
+              size: 12,
+              color: _chatMode ? colors.accentSecondary : colors.accent,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              _chatMode ? 'CHAT' : 'REPL',
+              style: TextStyle(
+                fontFamily: 'JetBrains Mono',
+                fontFamilyFallback: const [
+                  'SF Mono',
+                  'Fira Code',
+                  'monospace'
+                ],
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 2.0,
+                color: _chatMode ? colors.accentSecondary : colors.accent,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

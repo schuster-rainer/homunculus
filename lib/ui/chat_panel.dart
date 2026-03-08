@@ -16,14 +16,21 @@ class ChatEntry {
 }
 
 /// Retrowave-styled chat panel with REPL input and scrollable history.
+///
+/// In REPL mode (chatMode=false): direct s-expression input with λ prompt.
+/// In Chat mode (chatMode=true): natural language input sent to Claude CLI.
 class ChatPanel extends StatefulWidget {
   final List<ChatEntry> history;
   final Future<void> Function(String input) onSubmit;
+  final bool chatMode;
+  final String? streamingText;
 
   const ChatPanel({
     super.key,
     required this.history,
     required this.onSubmit,
+    this.chatMode = false,
+    this.streamingText,
   });
 
   @override
@@ -74,10 +81,32 @@ class _ChatPanelState extends State<ChatPanel> {
           child: ListView.builder(
             controller: _scrollController,
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            itemCount: widget.history.length,
+            itemCount: widget.history.length +
+                (widget.streamingText != null ? 1 : 0),
             itemBuilder: (context, index) {
+              // Show streaming text as last entry
+              if (widget.streamingText != null &&
+                  index == widget.history.length) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    widget.streamingText!,
+                    style: TextStyle(
+                      fontFamily: 'JetBrains Mono',
+                      fontFamilyFallback: const [
+                        'SF Mono',
+                        'Fira Code',
+                        'monospace'
+                      ],
+                      fontSize: 13,
+                      color: colors.accent.withValues(alpha: 0.7),
+                    ),
+                  ),
+                );
+              }
               final entry = widget.history[index];
-              return _ChatLine(entry: entry, colors: colors, textTheme: textTheme);
+              return _ChatLine(
+                  entry: entry, colors: colors, textTheme: textTheme);
             },
           ),
         ),
@@ -98,10 +127,13 @@ class _ChatPanelState extends State<ChatPanel> {
               Padding(
                 padding: const EdgeInsets.only(left: 14),
                 child: Text(
-                  '\u03BB',
+                  widget.chatMode ? '>' : '\u03BB',
                   style: TextStyle(
-                    color: colors.promptPrefix.withValues(alpha: 0.6),
-                    fontSize: 16,
+                    color: (widget.chatMode
+                            ? colors.accentSecondary
+                            : colors.promptPrefix)
+                        .withValues(alpha: 0.6),
+                    fontSize: widget.chatMode ? 14 : 16,
                     fontWeight: FontWeight.w300,
                   ),
                 ),
@@ -110,7 +142,9 @@ class _ChatPanelState extends State<ChatPanel> {
                 child: TextField(
                   controller: _controller,
                   decoration: InputDecoration(
-                    hintText: '(+ 1 1)',
+                    hintText: widget.chatMode
+                        ? 'Build me a counter...'
+                        : '(+ 1 1)',
                     border: InputBorder.none,
                     hintStyle: TextStyle(
                       fontFamily: 'JetBrains Mono',
