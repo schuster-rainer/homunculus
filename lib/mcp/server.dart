@@ -74,7 +74,7 @@ class HomunculusMcpServer {
     registerStateTools(server, atoms);
 
     // Session management
-    registerSessionTools(server, store, engine);
+    registerSessionTools(server, store, engine, projectRoot: projectRoot);
 
     // Level 2: Dart self-modification (debug only)
     if (!kReleaseMode) {

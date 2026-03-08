@@ -4,6 +4,7 @@ import '../eval_bridge.dart';
 import '../llm/claude_cli.dart';
 import '../llm/stream_evaluator.dart';
 import 'chat_panel.dart';
+import 'inspector_panel.dart';
 import 'matrix_rain.dart';
 import 'theme.dart';
 
@@ -21,6 +22,7 @@ class CanvasScreen extends StatefulWidget {
 class _CanvasScreenState extends State<CanvasScreen> {
   late final StreamEvaluator _streamEval;
   bool _chatMode = false; // false = REPL, true = Claude chat
+  bool _inspectorOpen = false;
 
   static const _basePrompt =
       'You are Homunculus, a Lisp-driven Flutter runtime. '
@@ -113,8 +115,24 @@ class _CanvasScreenState extends State<CanvasScreen> {
           Positioned(
             top: 16,
             right: 20,
-            child: _buildModeToggle(colors),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildInspectorToggle(colors),
+                const SizedBox(width: 8),
+                _buildModeToggle(colors),
+              ],
+            ),
           ),
+          // ── Inspector panel overlay from right ──────────────────────
+          if (_inspectorOpen)
+            Positioned(
+              top: 0,
+              right: 0,
+              bottom: 0,
+              width: 320,
+              child: InspectorPanel(bridge: widget.bridge),
+            ),
           // ── Chat panel overlay at bottom ────────────────────────────
           Positioned(
             left: 0,
@@ -163,6 +181,30 @@ class _CanvasScreenState extends State<CanvasScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildInspectorToggle(HomunculusColors colors) {
+    return GestureDetector(
+      onTap: () => setState(() => _inspectorOpen = !_inspectorOpen),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: colors.panelBg.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: (_inspectorOpen ? colors.accentTertiary : colors.mutedText)
+                .withValues(alpha: 0.3),
+          ),
+        ),
+        child: Icon(
+          Icons.bug_report_outlined,
+          size: 14,
+          color: _inspectorOpen
+              ? colors.accentTertiary
+              : colors.mutedText,
+        ),
       ),
     );
   }
