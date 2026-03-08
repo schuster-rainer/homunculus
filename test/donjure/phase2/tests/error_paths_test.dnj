@@ -1,0 +1,225 @@
+;; Error-path tests — ported from coverage_test.dart using try/catch + assert-throws
+;; Tests that various primitives and special forms throw on bad input.
+
+;; ── core_primitives: type errors ──
+
+(register-test "count on number throws" (fn []
+  (assert-throws (fn [] (count 42)) "count on number")))
+
+(register-test "empty? on number throws" (fn []
+  (assert-throws (fn [] (empty? 42)) "empty? on number")))
+
+(register-test "conj on number throws" (fn []
+  (assert-throws (fn [] (conj 42 1)) "conj on number")))
+
+(register-test "conj on map with non-vector pair throws" (fn []
+  (assert-throws (fn [] (conj {:a 1} 42)) "conj map non-vector")))
+
+(register-test "first on number throws" (fn []
+  (assert-throws (fn [] (first 42)) "first on number")))
+
+(register-test "rest on number throws" (fn []
+  (assert-throws (fn [] (rest 42)) "rest on number")))
+
+(register-test "next on number throws" (fn []
+  (assert-throws (fn [] (next 42)) "next on number")))
+
+(register-test "last on number throws" (fn []
+  (assert-throws (fn [] (last 42)) "last on number")))
+
+(register-test "nth out of bounds throws" (fn []
+  (assert-throws (fn [] (nth [1 2 3] 99)) "nth OOB")))
+
+(register-test "nth on number throws" (fn []
+  (assert-throws (fn [] (nth 42 0)) "nth on number")))
+
+(register-test "nth negative index throws" (fn []
+  (assert-throws (fn [] (nth [1 2] -1)) "nth negative")))
+
+(register-test "get on number throws" (fn []
+  (assert-throws (fn [] (get 42 :a)) "get on number")))
+
+(register-test "assoc on number throws" (fn []
+  (assert-throws (fn [] (assoc 42 :a 1)) "assoc on number")))
+
+(register-test "assoc odd args throws" (fn []
+  (assert-throws (fn [] (assoc {:a 1} :b)) "assoc odd args")))
+
+(register-test "assoc nil odd args throws" (fn []
+  (assert-throws (fn [] (assoc nil :a)) "assoc nil odd")))
+
+(register-test "assoc vector odd args throws" (fn []
+  (assert-throws (fn [] (assoc [1 2] 0)) "assoc vec odd")))
+
+(register-test "dissoc on number throws" (fn []
+  (assert-throws (fn [] (dissoc 42 :a)) "dissoc on number")))
+
+(register-test "merge with non-map throws" (fn []
+  (assert-throws (fn [] (merge {:a 1} 42)) "merge non-map")))
+
+(register-test "keys on number throws" (fn []
+  (assert-throws (fn [] (keys 42)) "keys on number")))
+
+(register-test "vals on number throws" (fn []
+  (assert-throws (fn [] (vals 42)) "vals on number")))
+
+(register-test "contains? on number throws" (fn []
+  (assert-throws (fn [] (contains? 42 :a)) "contains? on number")))
+
+(register-test "disj on number throws" (fn []
+  (assert-throws (fn [] (disj 42 1)) "disj on number")))
+
+(register-test "select-keys on number throws" (fn []
+  (assert-throws (fn [] (select-keys 42 [:a])) "select-keys on number")))
+
+(register-test "vec on number throws" (fn []
+  (assert-throws (fn [] (vec 42)) "vec on number")))
+
+(register-test "set on number throws" (fn []
+  (assert-throws (fn [] (set 42)) "set on number")))
+
+(register-test "hash-map odd args throws" (fn []
+  (assert-throws (fn [] (hash-map :a 1 :b)) "hash-map odd")))
+
+(register-test "deref on non-atom throws" (fn []
+  (assert-throws (fn [] (deref 42)) "deref non-atom")))
+
+(register-test "reset! on non-atom throws" (fn []
+  (assert-throws (fn [] (reset! 42 1)) "reset! non-atom")))
+
+(register-test "swap! on non-atom throws" (fn []
+  (assert-throws (fn [] (swap! 42 inc)) "swap! non-atom")))
+
+(register-test "compare-and-set! on non-atom throws" (fn []
+  (assert-throws (fn [] (compare-and-set! 42 0 1)) "cas non-atom")))
+
+(register-test "add-watch on non-atom throws" (fn []
+  (assert-throws (fn [] (add-watch 42 :key (fn [k a o n] nil))) "add-watch non-atom")))
+
+(register-test "remove-watch on non-atom throws" (fn []
+  (assert-throws (fn [] (remove-watch 42 :key)) "remove-watch non-atom")))
+
+(register-test "reverse on number throws" (fn []
+  (assert-throws (fn [] (reverse 42)) "reverse on number")))
+
+(register-test "concat with non-sequence throws" (fn []
+  (assert-throws (fn [] (concat [1] 42)) "concat non-seq")))
+
+(register-test "into unsupported target throws" (fn []
+  (assert-throws (fn [] (into 42 [1 2])) "into unsupported")))
+
+(register-test "find on non-map throws" (fn []
+  (assert-throws (fn [] (find 42 :a)) "find non-map")))
+
+(register-test "merge-with non-map throws" (fn []
+  (assert-throws (fn [] (merge-with + {:a 1} 42)) "merge-with non-map")))
+
+(register-test "int on boolean throws" (fn []
+  (assert-throws (fn [] (int true)) "int on bool")))
+
+(register-test "double on boolean throws" (fn []
+  (assert-throws (fn [] (double true)) "double on bool")))
+
+(register-test "name on number throws" (fn []
+  (assert-throws (fn [] (name 42)) "name on number")))
+
+(register-test "keyword on number throws" (fn []
+  (assert-throws (fn [] (keyword 42)) "keyword on number")))
+
+(register-test "symbol on number throws" (fn []
+  (assert-throws (fn [] (symbol 42)) "symbol on number")))
+
+(register-test "throw throws" (fn []
+  (assert-throws (fn [] (throw "boom")) "throw")))
+
+;; ── core_primitives: happy paths ──
+
+(register-test "assoc on nil creates map" (fn []
+  (let [m (assoc nil :a 1)]
+    (assert-true (= 1 (:a m)) "assoc nil creates map"))))
+
+;; ── evaluator error paths ──
+
+(register-test "void variable throws" (fn []
+  (assert-throws (fn [] (eval (quote zzz-undefined-var))) "void variable")))
+
+(register-test "calling non-function throws" (fn []
+  (assert-throws (fn [] (eval (quote (42 1)))) "non-function call")))
+
+(register-test "undefined function throws" (fn []
+  (assert-throws (fn [] (eval (quote (zzz-undefined-fn 1)))) "undefined fn")))
+
+(register-test "def with no args throws" (fn []
+  (assert-throws (fn [] (eval (quote (def)))) "def no args")))
+
+(register-test "def with non-symbol name throws" (fn []
+  (assert-throws (fn [] (eval (quote (def 42 "val")))) "def non-symbol")))
+
+(register-test "def with no value throws" (fn []
+  (assert-throws (fn [] (eval (quote (def x__test__)))) "def no value")))
+
+(register-test "fn with no args throws" (fn []
+  (assert-throws (fn [] (eval (quote (fn)))) "fn no args")))
+
+(register-test "let with no bindings throws" (fn []
+  (assert-throws (fn [] (eval (quote (let)))) "let no bindings")))
+
+(register-test "let with odd bindings throws" (fn []
+  (assert-throws (fn [] (eval (quote (let [x] x)))) "let odd bindings")))
+
+(register-test "loop with no bindings throws" (fn []
+  (assert-throws (fn [] (eval (quote (loop)))) "loop no bindings")))
+
+(register-test "loop with odd bindings throws" (fn []
+  (assert-throws (fn [] (eval (quote (loop [x] x)))) "loop odd bindings")))
+
+(register-test "multi-arity fn wrong arity throws" (fn []
+  (let [f (fn ([x] x) ([x y] (+ x y)))]
+    (assert-throws (fn [] (f 1 2 3)) "wrong arity"))))
+
+(register-test "keyword lookup on nil returns nil" (fn []
+  (assert-true (nil? (:a nil)) "keyword nil lookup")))
+
+(register-test "keyword lookup on nil with default" (fn []
+  (assert-true (= "default" (:a nil "default")) "keyword nil default")))
+
+;; ── reader & syntax happy paths ──
+
+(register-test "eval primitive works" (fn []
+  (assert-true (= 3 (eval (quote (+ 1 2)))) "eval basic")))
+
+(register-test "deref @ syntax works" (fn []
+  (let [a (atom 5)]
+    (assert-true (= 5 @a) "deref @"))))
+
+(register-test "#() anon fn parses" (fn []
+  (assert-true (= 15 (#(+ % 10) 5)) "#() anon fn")))
+
+(register-test "#() with %2 parses" (fn []
+  (assert-true (= 7 (#(+ %1 %2) 3 4)) "#() %2")))
+
+(register-test "true/false/nil literals" (fn []
+  (assert-true (= true true) "true")
+  (assert-true (= false false) "false")
+  (assert-true (nil? nil) "nil")))
+
+;; ── spec instrumentation ──
+
+(register-test "instrument rejects invalid spec-in" (fn []
+  (def-spec :errp/pos pos?)
+  (defn errp-inc {:spec-in :errp/pos} [x] (inc x))
+  (instrument errp-inc)
+  (assert-throws (fn [] (errp-inc -1)) "spec-in rejects")
+  (unstrument errp-inc)))
+
+(register-test "instrument rejects invalid spec-out" (fn []
+  (def-spec :errp/pos2 pos?)
+  (defn errp-buggy {:spec-out :errp/pos2} [x] (if (= x 999) -5 (inc x)))
+  (instrument errp-buggy)
+  (assert-true (= 2 (errp-buggy 1)) "valid output passes")
+  (assert-throws (fn [] (errp-buggy 999)) "spec-out rejects")
+  (unstrument errp-buggy)))
+
+(register-test "instrument no-spec function throws" (fn []
+  (defn errp-plain [x] x)
+  (assert-throws (fn [] (instrument errp-plain)) "no spec")))

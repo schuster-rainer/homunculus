@@ -21,6 +21,29 @@
                :errors (conj (get res :errors) (str "FAIL in " desc)))))
       (println "  FAIL:" desc)))))
 
+;; Assert that expr throws an error, optionally matching a substring.
+;; (assert-throws (fn [] (throw "boom")) "description")
+;; (assert-throws (fn [] (throw "boom")) "description" "boom")
+(def assert-throws (fn [thunk desc & args]
+  (let [substr (if (empty? args) nil (first args))
+        result (try (do (thunk) {:caught false})
+                 (catch e {:caught true :msg (str e)}))]
+    (if (:caught result)
+      (if (and substr (not (string-contains? (:msg result) substr)))
+        (do
+          (swap! *results* (fn [res]
+            (assoc res :fail (inc (get res :fail))
+                   :errors (conj (get res :errors)
+                     (str "FAIL in " desc " - expected '" substr "' in '" (:msg result) "'")))))
+          (println "  FAIL:" desc "- expected '" substr "' in '" (:msg result) "'"))
+        (swap! *results* (fn [res]
+          (assoc res :pass (inc (get res :pass))))))
+      (do
+        (swap! *results* (fn [res]
+          (assoc res :fail (inc (get res :fail))
+                 :errors (conj (get res :errors) (str "FAIL in " desc " - expected throw")))))
+        (println "  FAIL:" desc "- expected throw"))))))
+
 ;; Run all registered tests
 (def run-all-tests (fn []
   (reset! *results* {:pass 0 :fail 0 :errors []})

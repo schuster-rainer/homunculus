@@ -18,6 +18,7 @@ These are handled directly by the evaluator, not as regular functions.
 | `recur` | `(recur new-x new-y)` | Jump back to enclosing loop |
 | `quote` | `'x` or `(quote x)` | Return form unevaluated |
 | `` ` `` | `` `(a ,b ,@c) `` | Quasiquote with unquote/splice |
+| `try` | `(try body (catch e handler))` | Exception handling |
 
 ## Macros
 
@@ -249,6 +250,7 @@ Defined in Donjure prelude, expand at compile time.
 | `fnil` | `(fnil + 0)` | Replace nil first-arg with default |
 | `memoize` | `(memoize expensive-fn)` | Cache results by args |
 | `apply` | `(apply + [1 2 3])` | Apply fn to args vector |
+| `eval` | `(eval '(+ 1 2))` | Evaluate expression at runtime |
 
 ## Strings
 
@@ -273,6 +275,59 @@ Defined in Donjure prelude, expand at compile time.
 | `compare-and-set!` | `(compare-and-set! a old new)` | CAS operation |
 | `add-watch` | `(add-watch a :key callback)` | Watch for changes |
 | `remove-watch` | `(remove-watch a :key)` | Remove watcher |
+
+## Error Handling
+
+`try/catch` provides exception handling. The catch clause binds the error value.
+
+```clojure
+;; Basic try/catch
+(try
+  (throw "something went wrong")
+  (catch e
+    (str "caught: " e)))
+;; => "caught: something went wrong"
+
+;; User throw: catch binding receives the thrown value directly
+(try (throw {:code 404 :msg "not found"})
+  (catch e (:msg e)))
+;; => "not found"
+
+;; System errors: catch binding receives the error message string
+(try (nth [1 2] 99)
+  (catch e (str "error: " e)))
+
+;; Without catch: just evaluates the body
+(try (+ 1 2))  ;; => 3
+
+;; Nested try/catch
+(try
+  (try (throw "inner") (catch e (throw "re-thrown")))
+  (catch e e))
+;; => "re-thrown"
+
+;; Multiple body forms before catch
+(try
+  (def x 1)
+  (+ x 2)
+  (catch e "error"))
+;; => 3
+```
+
+| Form | Usage | Description |
+|------|-------|-------------|
+| `throw` | `(throw value)` | Throw an error with any value |
+| `try` | `(try body (catch e handler))` | Evaluate body, catch errors |
+
+### Test Framework: `assert-throws`
+
+```clojure
+;; Assert that a thunk throws
+(assert-throws (fn [] (throw "boom")) "description")
+
+;; Assert throw with substring match
+(assert-throws (fn [] (throw "boom")) "description" "boom")
+```
 
 ## Effect System
 

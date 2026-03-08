@@ -516,6 +516,13 @@ class NotVariableException extends EvalException {
   NotVariableException(x): super("variable expected", x);
 }
 
+/// Exception thrown by user (throw expr) — preserves original value for catch.
+class UserThrowException extends EvalException {
+  final Object? thrownValue;
+  UserThrowException(this.thrownValue)
+    : super("throw", thrownValue ?? "nil");
+}
+
 //----------------------------------------------------------------------
 
 /// Core of the interpreter
@@ -674,6 +681,8 @@ class Interp {
               return _evalLoop(arg, env);
             } else if (fn == recurSym) {
               return _evalRecur(arg, env);
+            } else if (fn == trySym) {
+              return _evalTry(arg, env);
             } else {
               throw EvalException("bad keyword", fn);
             }
@@ -1118,6 +1127,53 @@ class Interp {
       values.add(eval(j.car, env));
     }
     throw RecurSignal(values);
+  }
+
+  /// (try body (catch e handler))
+  /// Evaluates body; if it throws, binds the error to e and evaluates handler.
+  _evalTry(Cell? arg, Cell? env) {
+    if (arg == null) throw EvalException("try requires a body", "try");
+    // Separate body forms from catch clause.
+    // Body = all forms that are not (catch ...).
+    Cell? bodyForms;
+    Cell? bodyTail;
+    Cell? catchClause;
+    for (Cell? j = arg; j != null; j = cdrCell(j)) {
+      if (j.car is Cell) {
+        Cell clause = j.car as Cell;
+        if (clause.car is Sym && (clause.car as Sym).name == 'catch') {
+          catchClause = clause;
+          continue;
+        }
+      }
+      final node = Cell(j.car, null);
+      if (bodyTail == null) {
+        bodyForms = node;
+        bodyTail = node;
+      } else {
+        bodyTail.cdr = node;
+        bodyTail = node;
+      }
+    }
+    if (catchClause == null) {
+      return eval(_evalProgN(bodyForms, env), env);
+    }
+    // Parse (catch e handler-body...)
+    Cell? catchArgs = cdrCell(catchClause);
+    if (catchArgs == null) throw EvalException("catch requires a binding", catchClause);
+    final errSym = catchArgs.car;
+    if (errSym is! Sym) throw EvalException("catch binding must be a symbol", errSym);
+    final handlerBody = cdrCell(catchArgs);
+    try {
+      return eval(_evalProgN(bodyForms, env), env);
+    } on EvalException catch (ex) {
+      // For user throw: bind original value. For system errors: bind message string.
+      final errorVal = (ex is UserThrowException) ? ex.thrownValue : ex.message;
+      // Build ((fn [e] handler-body...) error-val) to get proper Arg binding
+      final fnForm = Cell(fnSym, Cell(DjVector([errSym]), Cell(Cell(doSym, handlerBody), null)));
+      final application = Cell(fnForm, Cell(qqQuote(errorVal), null));
+      return eval(application, env);
+    }
   }
 }
 
@@ -1628,6 +1684,8 @@ final Sym fnSym = Keyword("fn");
 final Sym letSym = Keyword("let");
 final Sym loopSym = Keyword("loop");
 final Sym recurSym = Keyword("recur");
+final Sym trySym = Keyword("try");
+final Sym catchSym = Sym("catch");
 
 /// Makes a Lisp interpreter initialized with [prelude].
 Future<Interp> makeInterp() async {
@@ -1635,7 +1693,7 @@ Future<Interp> makeInterp() async {
   // referred explicitly here so that they are initialized as keywords
   // before any occurrences of symbols of their names.
   [condSym, lambdaSym, macroSym, prognSym, quasiquoteSym, quoteSym, setqSym,
-   defSym, doSym, fnSym, letSym, loopSym, recurSym];
+   defSym, doSym, fnSym, letSym, loopSym, recurSym, trySym];
 
   var interp = Interp();
   Future<String> fs = new Future.value(prelude);

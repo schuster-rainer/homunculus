@@ -882,8 +882,11 @@ void registerCorePrimitives(Interp interp) {
   });
 
   def("throw", 1, (List a) {
-    throw EvalException(a[0]?.toString() ?? "nil", a[0]);
+    throw UserThrowException(a[0]);
   });
+
+  // (eval expr) — evaluate a Donjure expression at runtime.
+  def("eval", 1, (List a) => interp.eval(a[0], null));
 
   // ── Spec instrumentation ──────────────────────────────────────────
 

@@ -1,0 +1,47 @@
+;; try/catch special form tests
+
+(register-test "try/catch catches thrown error" (fn []
+  (assert-true (= "boom" (try (throw "boom") (catch e e)))
+    "catch binds error message")))
+
+(register-test "try/catch returns body value when no error" (fn []
+  (assert-true (= 42 (try 42 (catch e e)))
+    "no-error returns body")))
+
+(register-test "try/catch handler computes on error" (fn []
+  (assert-true (= "caught: oops"
+    (try (throw "oops")
+      (catch e (str "caught: " e))))
+    "handler can use error value")))
+
+(register-test "try without catch returns body value" (fn []
+  (assert-true (= 10 (try (+ 5 5)))
+    "bare try returns body")))
+
+(register-test "try/catch nested - inner catches" (fn []
+  (assert-true (= "inner"
+    (try
+      (try (throw "inner") (catch e e))
+      (catch e "outer")))
+    "inner catch handles first")))
+
+(register-test "try/catch nested - inner rethrows to outer" (fn []
+  (assert-true (= "re-thrown"
+    (try
+      (try (throw "orig") (catch e (throw "re-thrown")))
+      (catch e e)))
+    "rethrow propagates to outer")))
+
+(register-test "try/catch handler body has multiple forms" (fn []
+  (let [result (try
+                 (throw "err")
+                 (catch e
+                   (let [prefix "got"]
+                     (str prefix ": " e))))]
+    (assert-true (= "got: err" result)
+      "multi-form handler works"))))
+
+(register-test "try/catch with undefined symbol error" (fn []
+  (assert-true (string?
+    (try (eval (quote undefined-sym-xyz-999)) (catch e e)))
+    "catches eval errors")))
