@@ -118,7 +118,7 @@ class DonjureReader {
 
   /// Parses `{k1 v1 k2 v2 ...}` into a DjHashMap.
   Future<DjHashMap> _parseMap() async {
-    final entries = <Object, Object?>{};
+    final entries = <Object?, Object?>{};
     await _readToken();
     while (_token != _rightBraceSym) {
       if (_token == #EOF) throw FormatException("unexpected EOF in map");
@@ -128,7 +128,7 @@ class DonjureReader {
         throw FormatException("map literal must have even number of forms");
       }
       final value = await _parseExpression();
-      entries[key as Object] = value;
+      entries[key] = value;
       await _readToken();
     }
     return DjHashMap(entries);

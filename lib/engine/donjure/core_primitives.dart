@@ -242,7 +242,7 @@ void registerCorePrimitives(Interp interp) {
     if (coll is DjHashMap) {
       var result = coll;
       for (Cell? j = keys; j != null; j = cdrCell(j)) {
-        result = result.dissoc(j.car as Object);
+        result = result.dissoc(j.car);
       }
       return result;
     }
@@ -280,7 +280,7 @@ void registerCorePrimitives(Interp interp) {
     var coll = a[0];
     var key = a[1];
     if (coll == null) return false;
-    if (coll is DjHashMap) return coll.containsKey(key as Object) ? true : false;
+    if (coll is DjHashMap) return coll.containsKey(key) ? true : false;
     if (coll is DjHashSet) return coll.contains(key) ? true : false;
     if (coll is DjVector) {
       int idx = key as int;
@@ -308,10 +308,10 @@ void registerCorePrimitives(Interp interp) {
     var ks = a[1];
     if (m == null) return DjHashMap.empty();
     if (m is! DjHashMap) throw EvalException("select-keys requires map", m);
-    var entries = <Object, Object?>{};
+    var entries = <Object?, Object?>{};
     if (ks is DjVector) {
       for (int i = 0; i < ks.length; i++) {
-        var k = ks[i]!;
+        var k = ks[i];
         if (m.containsKey(k)) entries[k] = m.get(k);
       }
     }
@@ -348,12 +348,12 @@ void registerCorePrimitives(Interp interp) {
 
   def("hash-map", -1, (List a) {
     Cell? pairs = a[0];
-    var entries = <Object, Object?>{};
+    var entries = <Object?, Object?>{};
     while (pairs != null) {
       var key = pairs.car;
       pairs = cdrCell(pairs);
       if (pairs == null) throw EvalException("hash-map requires even args", key);
-      entries[key as Object] = pairs.car;
+      entries[key] = pairs.car;
       pairs = cdrCell(pairs);
     }
     return DjHashMap(entries);
@@ -745,7 +745,7 @@ void registerCorePrimitives(Interp interp) {
       var result = target;
       for (var item in items) {
         if (item is DjVector && item.length == 2) {
-          result = result.assoc(item[0]!, item[1]);
+          result = result.assoc(item[0], item[1]);
         }
       }
       return result;

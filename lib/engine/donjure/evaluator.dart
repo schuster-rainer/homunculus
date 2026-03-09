@@ -757,11 +757,11 @@ class Interp {
           return DjVector(items);
         } else if (x is DjHashMap) {
           // Evaluate each key and value
-          Map<Object, Object?> entries = {};
+          Map<Object?, Object?> entries = {};
           for (var e in x.entries) {
             var k = eval(e.key, env);
             var v = eval(e.value, env);
-            entries[k as Object] = v;
+            entries[k] = v;
           }
           return DjHashMap(entries);
         } else if (x is DjHashSet) {
@@ -1287,11 +1287,11 @@ _scanForArgs(j, Map<Sym, Arg> table) {
   } else if (j is DjHashMap) {
     // Recurse into map keys and values
     bool changed = false;
-    Map<Object, Object?> entries = {};
+    Map<Object?, Object?> entries = {};
     for (var e in j.entries) {
       var k = _scanForArgs(e.key, table);
       var v = _scanForArgs(e.value, table);
-      entries[k as Object] = v;
+      entries[k] = v;
       if (!identical(k, e.key) || !identical(v, e.value)) changed = true;
     }
     return changed ? DjHashMap(entries) : j;

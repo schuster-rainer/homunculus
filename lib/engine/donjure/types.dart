@@ -1,10 +1,12 @@
-// Donjure core types — Clojure-inspired data structures.
+// Donjure core types — Clojure-inspired persistent data structures.
 //
-// Phase 1: Keyword, DjVector, DjHashMap, DjHashSet
-// Phase 3: These become proper persistent data structures (HAMT, etc.)
-// For now they wrap Dart collections with immutable semantics.
+// Phase 3: Backed by real persistent structures (32-way trie, HAMT).
+// Structural sharing — conj/assoc/dissoc are O(log₃₂ n).
 
 import 'evaluator.dart' show Closure, EvalException;
+import 'persistent_vector.dart';
+import 'persistent_hash_map.dart';
+import 'persistent_hash_set.dart' as phs;
 
 /// Interned keyword — self-evaluating, callable as map lookup.
 ///
@@ -53,166 +55,169 @@ class DjKeyword {
   int get hashCode => qualifiedName.hashCode;
 }
 
-/// Donjure vector — wraps a Dart List with value semantics.
+/// Donjure vector — persistent 32-way trie with tail optimization.
 ///
-/// Phase 1: Simple wrapper. Phase 3: Replaced by PersistentVector (32-way trie).
+/// Structural sharing: conj/assoc/pop copy only the path to the leaf.
 class DjVector {
-  final List<Object?> _items;
+  final PersistentVector _pv;
 
-  DjVector(List<Object?> items) : _items = List.unmodifiable(items);
-  DjVector.empty() : _items = const [];
+  DjVector._(this._pv);
 
-  int get length => _items.length;
-  bool get isEmpty => _items.isEmpty;
+  DjVector(List<Object?> items) : _pv = PersistentVector.from(items);
+  DjVector.empty() : _pv = PersistentVector.empty();
 
-  Object? operator [](int index) => _items[index];
+  int get length => _pv.length;
+  bool get isEmpty => _pv.isEmpty;
 
-  /// Returns a new vector with [value] appended.
-  DjVector conj(Object? value) =>
-      DjVector([..._items, value]);
+  Object? operator [](int index) => _pv[index];
 
-  /// Returns a new vector with [index] set to [value].
+  /// Returns a new vector with [value] appended (Clojure conj).
+  DjVector conj(Object? value) => DjVector._(_pv.conj(value));
+
+  /// Returns a new vector with [index] set to [value] (Clojure assoc).
   DjVector assoc(int index, Object? value) {
-    if (index < 0 || index > _items.length) {
+    if (index < 0 || index > _pv.length) {
       throw EvalException('index out of bounds', index);
     }
-    if (index == _items.length) return conj(value);
-    final copy = List<Object?>.of(_items);
-    copy[index] = value;
-    return DjVector(copy);
+    return DjVector._(_pv.assoc(index, value));
   }
 
-  /// Subvector from [start] to [end].
-  DjVector subvec(int start, [int? end]) =>
-      DjVector(_items.sublist(start, end));
+  /// Returns the last element (Clojure peek).
+  Object? peek() => _pv.peek();
 
-  List<Object?> toList() => List.unmodifiable(_items);
+  /// Returns a new vector without the last element (Clojure pop).
+  DjVector pop() => DjVector._(_pv.pop());
+
+  /// Subvector from [start] to [end] (Clojure subvec).
+  DjVector subvec(int start, [int? end]) =>
+      DjVector._(_pv.subvec(start, end ?? _pv.length));
+
+  /// nth with optional default (Clojure nth).
+  Object? nth(int index, [Object? notFound]) => _pv.nth(index, notFound);
+
+  List<Object?> toList() => _pv.toList();
 
   @override
   String toString() {
-    final inner = _items.map(_printValue).join(' ');
-    return '[$inner]';
+    final buf = StringBuffer('[');
+    for (var i = 0; i < _pv.length; i++) {
+      if (i > 0) buf.write(' ');
+      buf.write(_printValue(_pv[i]));
+    }
+    buf.write(']');
+    return buf.toString();
   }
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     if (other is! DjVector) return false;
-    if (_items.length != other._items.length) return false;
-    for (int i = 0; i < _items.length; i++) {
-      if (_items[i] != other._items[i]) return false;
-    }
-    return true;
+    return _pv == other._pv;
   }
 
   @override
-  int get hashCode => Object.hashAll(_items);
+  int get hashCode => _pv.hashCode;
 }
 
-/// Donjure hash map — wraps a Dart Map with value semantics.
+/// Donjure hash map — persistent HAMT (Hash Array Mapped Trie).
 ///
-/// Phase 1: Simple wrapper. Phase 3: Replaced by PersistentHashMap (HAMT).
+/// Supports nil keys (like Clojure). Structural sharing.
 class DjHashMap {
-  final Map<Object, Object?> _entries;
+  final PersistentHashMap _phm;
 
-  DjHashMap(Map<Object, Object?> entries)
-      : _entries = Map.unmodifiable(entries);
-  DjHashMap.empty() : _entries = const {};
+  DjHashMap._(this._phm);
 
-  int get length => _entries.length;
-  bool get isEmpty => _entries.isEmpty;
+  DjHashMap(Map<Object?, Object?> entries)
+      : _phm = PersistentHashMap.from(entries);
+  DjHashMap.empty() : _phm = PersistentHashMap.empty();
 
-  Object? get(Object key, [Object? defaultValue]) =>
-      _entries.containsKey(key) ? _entries[key] : defaultValue;
+  int get length => _phm.length;
+  bool get isEmpty => _phm.isEmpty;
 
-  bool containsKey(Object key) => _entries.containsKey(key);
+  /// Clojure get — nil key allowed, optional default.
+  Object? get(Object? key, [Object? defaultValue]) =>
+      _phm.get(key, defaultValue);
 
-  /// Returns a new map with [key] set to [value].
-  DjHashMap assoc(Object key, Object? value) =>
-      DjHashMap({..._entries, key: value});
+  /// Clojure contains? on map.
+  bool containsKey(Object? key) => _phm.containsKey(key);
 
-  /// Returns a new map without [key].
-  DjHashMap dissoc(Object key) {
-    final copy = Map<Object, Object?>.of(_entries);
-    copy.remove(key);
-    return DjHashMap(copy);
-  }
+  /// Returns a new map with [key] set to [value] (Clojure assoc).
+  DjHashMap assoc(Object? key, Object? value) =>
+      DjHashMap._(_phm.assoc(key, value));
 
-  /// Returns a new map merged with [other].
-  DjHashMap merge(DjHashMap other) =>
-      DjHashMap({..._entries, ...other._entries});
+  /// Returns a new map without [key] (Clojure dissoc).
+  DjHashMap dissoc(Object? key) => DjHashMap._(_phm.dissoc(key));
 
-  Iterable<Object> get keys => _entries.keys;
-  Iterable<Object?> get values => _entries.values;
-  Iterable<MapEntry<Object, Object?>> get entries => _entries.entries;
+  /// Returns a new map merged with [other] (Clojure merge).
+  DjHashMap merge(DjHashMap other) => DjHashMap._(_phm.merge(other._phm));
+
+  Iterable<Object?> get keys => _phm.keys;
+  Iterable<Object?> get values => _phm.vals;
+  Iterable<PHMEntry> get entries => _phm.entries;
 
   @override
   String toString() {
-    final pairs = _entries.entries
-        .map((e) => '${_printValue(e.key)} ${_printValue(e.value)}')
-        .join(', ');
-    return '{$pairs}';
+    final pairs = <String>[];
+    for (final e in _phm.entries) {
+      pairs.add('${_printValue(e.key)} ${_printValue(e.value)}');
+    }
+    return '{${pairs.join(', ')}}';
   }
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     if (other is! DjHashMap) return false;
-    if (_entries.length != other._entries.length) return false;
-    for (final e in _entries.entries) {
-      if (!other._entries.containsKey(e.key)) return false;
-      if (other._entries[e.key] != e.value) return false;
-    }
-    return true;
+    return _phm == other._phm;
   }
 
   @override
-  int get hashCode => Object.hashAll(
-      _entries.entries.expand((e) => [e.key, e.value]));
+  int get hashCode => _phm.hashCode;
 }
 
-/// Donjure hash set — wraps a Dart Set with value semantics.
+/// Donjure hash set — backed by PersistentHashMap.
 ///
-/// Phase 1: Simple wrapper. Phase 3: Replaced by PersistentHashSet.
+/// Structural sharing. Supports nil elements.
 class DjHashSet {
-  final Set<Object?> _items;
+  final phs.PersistentHashSet _phs;
 
-  DjHashSet(Set<Object?> items) : _items = Set.unmodifiable(items);
-  DjHashSet.empty() : _items = const {};
+  DjHashSet._(this._phs);
 
-  int get length => _items.length;
-  bool get isEmpty => _items.isEmpty;
+  DjHashSet(Set<Object?> items)
+      : _phs = phs.PersistentHashSet.from(items);
+  DjHashSet.empty() : _phs = phs.PersistentHashSet.empty();
 
-  bool contains(Object? value) => _items.contains(value);
+  int get length => _phs.length;
+  bool get isEmpty => _phs.isEmpty;
 
-  /// Returns a new set with [value] added.
-  DjHashSet conj(Object? value) => DjHashSet({..._items, value});
+  bool contains(Object? value) => _phs.contains(value);
 
-  /// Returns a new set without [value].
-  DjHashSet disj(Object? value) {
-    final copy = Set<Object?>.of(_items);
-    copy.remove(value);
-    return DjHashSet(copy);
-  }
+  /// Returns a new set with [value] added (Clojure conj).
+  DjHashSet conj(Object? value) => DjHashSet._(_phs.conj(value));
 
-  Set<Object?> toSet() => Set.unmodifiable(_items);
+  /// Returns a new set without [value] (Clojure disj).
+  DjHashSet disj(Object? value) => DjHashSet._(_phs.disj(value));
+
+  Set<Object?> toSet() => _phs.toSet();
 
   @override
   String toString() {
-    final inner = _items.map(_printValue).join(' ');
-    return '#{$inner}';
+    final items = <String>[];
+    for (final elem in _phs.elements) {
+      items.add(_printValue(elem));
+    }
+    return '#{${items.join(' ')}}';
   }
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     if (other is! DjHashSet) return false;
-    if (_items.length != other._items.length) return false;
-    return _items.containsAll(other._items);
+    return _phs == other._phs;
   }
 
   @override
-  int get hashCode => Object.hashAllUnordered(_items.whereType<Object>());
+  int get hashCode => _phs.hashCode;
 }
 
 /// Donjure atom — mutable reference with watches.
