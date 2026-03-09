@@ -243,3 +243,20 @@
     (assert-true (= :functional (:module d)) "partial module is :functional"))
   (let [d (doc get-in)]
     (assert-true (= :nested (:module d)) "get-in module is :nested"))))
+
+;; === list-all-docs / list-modules ===
+
+(register-test "list-all-docs returns vector of maps" (fn []
+  (let [all (list-all-docs)]
+    (assert-true (vector? all) "list-all-docs returns vector")
+    (assert-true (> (count all) 100) "list-all-docs has 100+ entries")
+    (let [first-entry (first all)]
+      (assert-true (map? first-entry) "entries are maps")
+      (assert-true (not (nil? (:sym first-entry))) "entry has :sym")))))
+
+(register-test "list-modules returns map of module to symbols" (fn []
+  (let [mods (list-modules)]
+    (assert-true (map? mods) "list-modules returns map")
+    (assert-true (not (nil? (get mods :sequences))) ":sequences module present")
+    (assert-true (vector? (get mods :sequences)) ":sequences value is vector")
+    (assert-true (some (fn [x] (= x (quote map))) (get mods :sequences)) "map in :sequences"))))

@@ -76,3 +76,31 @@
 (do
   (swap! *doc-registry* assoc (quote doc) {:doc "Macro: return metadata map for symbol" :args-list [:sym] :tags [:docs :pure] :module :docs})
   (swap! *doc-registry* assoc (quote print-doc) {:doc "Macro: pretty-print documentation for symbol" :args-list [:sym] :tags [:docs :io] :module :docs}))
+
+;; list-all-docs — return all registered symbols sorted by module
+(defn list-all-docs {:doc "Return all documented symbols as vector of {:sym :doc :module}" :tags [:docs :pure] :module :docs} []
+  (let [registry (deref *doc-registry*)
+        ks (keys registry)]
+    (loop [idx 0 result []]
+      (if (= idx (count ks))
+        result
+        (let [k (nth ks idx)
+              meta (get registry k)]
+          (recur (inc idx)
+                 (conj result {:sym k :doc (get meta :doc) :module (get meta :module)})))))))
+
+;; list-modules — return map of module keyword → vector of symbols in that module
+(defn list-modules {:doc "Return map of module keyword to vector of symbols in that module" :tags [:docs :pure] :module :docs} []
+  (let [registry (deref *doc-registry*)
+        ks (keys registry)
+        result (atom {})]
+    (loop [idx 0]
+      (when (not (= idx (count ks)))
+        (let [k (nth ks idx)
+              meta (get registry k)
+              mod (get meta :module)]
+          (when mod
+            (swap! result (fn [r]
+              (assoc r mod (conj (get r mod []) k))))))
+        (recur (inc idx))))
+    (deref result)))

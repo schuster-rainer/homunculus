@@ -564,6 +564,34 @@ const String _docs = r'''
 (do
   (swap! *doc-registry* assoc (quote doc) {:doc "Macro: return metadata map for symbol" :args-list [:sym] :tags [:docs :pure] :module :docs})
   (swap! *doc-registry* assoc (quote print-doc) {:doc "Macro: pretty-print documentation for symbol" :args-list [:sym] :tags [:docs :io] :module :docs}))
+
+;; list-all-docs — return all registered symbols sorted by module
+(defn list-all-docs {:doc "Return all documented symbols as vector of {:sym :doc :module}" :tags [:docs :pure] :module :docs} []
+  (let [registry (deref *doc-registry*)
+        ks (keys registry)]
+    (loop [idx 0 result []]
+      (if (= idx (count ks))
+        result
+        (let [k (nth ks idx)
+              meta (get registry k)]
+          (recur (inc idx)
+                 (conj result {:sym k :doc (get meta :doc) :module (get meta :module)})))))))
+
+;; list-modules — return map of module keyword → vector of symbols in that module
+(defn list-modules {:doc "Return map of module keyword to vector of symbols in that module" :tags [:docs :pure] :module :docs} []
+  (let [registry (deref *doc-registry*)
+        ks (keys registry)
+        result (atom {})]
+    (loop [idx 0]
+      (when (not (= idx (count ks)))
+        (let [k (nth ks idx)
+              meta (get registry k)
+              mod (get meta :module)]
+          (when mod
+            (swap! result (fn [r]
+              (assoc r mod (conj (get r mod []) k))))))
+        (recur (inc idx))))
+    (deref result)))
 ''';
 
 const String _specs = r'''
@@ -840,6 +868,20 @@ const String _primitiveDocs = r'''
   (swap! *doc-registry* assoc (quote def) {:doc "Define or rebind a global variable" :args-list [:name :val] :tags [:special :definition] :module :control})
   (swap! *doc-registry* assoc (quote quote) {:doc "Return form unevaluated: (quote x) or 'x" :args-list [:form] :tags [:special :meta] :module :control})
   (swap! *doc-registry* assoc (quote try) {:doc "Error handling: (try body (catch e handler)). Catches host exceptions" :args-list [:&body] :tags [:special :error] :module :control})
+
+  ;; ── Internal atoms/globals ──
+  (swap! *doc-registry* assoc (quote *doc-registry*) {:doc "Atom holding the global documentation registry (map of symbol → metadata)" :tags [:internal :stateful] :module :docs})
+  (swap! *doc-registry* assoc (quote *spec-registry*) {:doc "Atom holding the spec registry (map of spec-key → predicate)" :tags [:internal :stateful] :module :specs})
+  (swap! *doc-registry* assoc (quote *original-fns*) {:doc "Atom holding original functions before instrument wrapped them" :tags [:internal :stateful] :module :specs})
+  (swap! *doc-registry* assoc (quote *gensym-counter*) {:doc "Internal counter for generating unique symbol names" :tags [:internal :stateful] :module :docs})
+  (swap! *doc-registry* assoc (quote *special-forms*) {:doc "Set of special form symbols excluded from :calls extraction" :tags [:internal :pure] :module :docs})
+
+  ;; ── Low-level / meta primitives ──
+  (swap! *doc-registry* assoc (quote gensym) {:doc "Generate a unique symbol, optionally with prefix: (gensym) or (gensym \"tmp\")" :args-list [:&prefix] :tags [:meta :stateful] :module :docs})
+  (swap! *doc-registry* assoc (quote dump) {:doc "Return a list of all global symbol names (for introspection)" :args-list [] :tags [:meta :pure] :module :docs})
+  (swap! *doc-registry* assoc (quote make-symbol) {:doc "Create a non-interned symbol from a string" :args-list [:name] :tags [:meta :pure] :module :docs})
+  (swap! *doc-registry* assoc (quote intern) {:doc "Create or retrieve an interned symbol from a string" :args-list [:name] :tags [:meta :pure] :module :docs})
+  (swap! *doc-registry* assoc (quote symbol-name) {:doc "Return the name string of a symbol" :args-list [:sym] :tags [:meta :pure] :module :docs})
 
   ;; ── Nukata math ops (inherited) ──
   (swap! *doc-registry* assoc (quote +) {:doc "Add numbers" :args-list [:&args] :tags [:math :pure] :module :math})

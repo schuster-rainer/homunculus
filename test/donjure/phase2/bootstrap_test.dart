@@ -3,6 +3,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutterlisp/engine/donjure/engine.dart';
+import 'package:flutterlisp/engine/donjure/evaluator.dart' as dj;
 import 'package:flutterlisp/engine/donjure/types.dart';
 
 void main() {
@@ -196,6 +197,72 @@ void main() {
       final result = await engine.eval(':foo');
       expect(result, isA<DjKeyword>());
       expect(result.toString(), ':foo');
+    });
+  });
+
+  group('list-all-docs', () {
+    test('returns vector and can be displayed', () async {
+      final result = await engine.eval('(list-all-docs)');
+      expect(result, isA<DjVector>());
+      final display = '$result';
+      expect(display, isNotEmpty);
+      // Also test Lisp-level str/pr-str
+      expect(await engine.eval('(str (list-all-docs))'), isA<String>());
+      expect(await engine.eval('(pr-str (list-all-docs))'), isA<String>());
+    });
+
+    test('list-modules returns map and can be displayed', () async {
+      final result = await engine.eval('(list-modules)');
+      expect(result, isA<DjHashMap>());
+      final display = '$result';
+      expect(display, isNotEmpty);
+    });
+
+    test('every global function/macro has docs', () async {
+      // Get all global names via dump
+      final globals = await engine.eval('(dump)');
+      // Get all doc registry keys
+      final docKeys = await engine.eval('(keys (deref *doc-registry*))');
+
+      // Build sets for comparison
+      final globalSet = <String>{};
+      var cell = globals;
+      while (cell != null && cell is dj.Cell) {
+        final name = cell.car.toString();
+        globalSet.add(name);
+        cell = cell.cdr;
+      }
+
+      final docSet = <String>{};
+      if (docKeys is DjVector) {
+        for (int i = 0; i < docKeys.length; i++) {
+          docSet.add(docKeys[i].toString());
+        }
+      }
+
+      // Skip only nukata-inherited globals (defined in evaluator.dart prelude)
+      final skip = {
+        // nukata built-in constants
+        '*version*', 'true', 'false',
+        // nukata Lisp primitives (car/cdr family, cons cells)
+        'car', 'cdr', 'cons', 'caar', 'cadr', 'cdar', 'cddr',
+        'caaar', 'caadr', 'cadar', 'caddr', 'cdaar', 'cdadr', 'cddar', 'cdddr',
+        'consp', 'listp', 'null', 'list', 'length',
+        'rplaca', 'rplacd', 'setcar', 'setcdr',
+        'append', '_append', 'nconc', 'nreverse', '_nreverse',
+        // nukata Lisp functions
+        'eq', 'eql', 'equal', 'assq', 'mapcar', 'member', 'memq',
+        'numberp', 'stringp',
+        'prin1', 'princ', 'print', 'terpri',
+        'mod', 'rem', '/=', 'truncate',
+        // nukata macros/special forms
+        'defun', 'defmacro', 'while', 'dolist', 'letrec', 'and', 'or',
+      };
+      final undocumented = globalSet.difference(docSet).difference(skip);
+
+      if (undocumented.isNotEmpty) {
+        fail('Undocumented globals: ${undocumented.toList()..sort()}');
+      }
     });
   });
 }
