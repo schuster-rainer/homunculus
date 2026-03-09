@@ -817,15 +817,7 @@ void registerCorePrimitives(Interp interp) {
   // ── Exceptions ───────────────────────────────────────────────────
 
   // ── Effects ──────────────────────────────────────────────────────
-
-  def("do-effects", -1, (List a) {
-    Cell? items = a[0];
-    List<Object?> effects = [];
-    for (Cell? j = items; j != null; j = cdrCell(j)) {
-      effects.add(j.car);
-    }
-    return DjVector(effects);
-  });
+  // do-effects is now a Donjure macro in effects.dnj
 
   // ── Docs ─────────────────────────────────────────────────────────
 

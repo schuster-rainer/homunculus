@@ -1,13 +1,13 @@
 ;; Donjure sequence operations — higher-order functions on collections
 ;; These build on core primitives (count, nth, first, rest, conj, vec, etc.)
 
-(defn map {:doc "Apply f to each element, return vector of results" :tags [:sequence :pure]} [f coll]
+(defn map {:doc "Apply f to each element, return vector of results" :tags [:sequence :pure] :module :sequences} [f coll]
   (loop [idx 0 result []]
     (if (= idx (count coll))
       result
       (recur (inc idx) (conj result (f (nth coll idx)))))))
 
-(defn filter {:doc "Return elements where pred is truthy" :tags [:sequence :pure]} [pred coll]
+(defn filter {:doc "Return elements where pred is truthy" :tags [:sequence :pure] :module :sequences} [pred coll]
   (loop [idx 0 result []]
     (if (= idx (count coll))
       result
@@ -15,11 +15,11 @@
         (recur (inc idx)
                (if (pred item) (conj result item) result))))))
 
-(defn remove {:doc "Return elements where pred is falsy" :tags [:sequence :pure] :see-also [:filter]} [pred coll]
+(defn remove {:doc "Return elements where pred is falsy" :tags [:sequence :pure] :see-also [:filter] :module :sequences} [pred coll]
   (filter (fn [x] (not (pred x))) coll))
 
 (defn reduce
-  {:doc "Reduce coll with f. Two arities: (reduce f coll) or (reduce f init coll)" :tags [:sequence :pure]}
+  {:doc "Reduce coll with f. Two arities: (reduce f coll) or (reduce f init coll)" :tags [:sequence :pure] :module :sequences}
   ([f coll]
     (if (empty? coll)
       (f)
@@ -30,13 +30,13 @@
         acc
         (recur (f acc (nth coll idx)) (inc idx))))))
 
-(defn map-indexed {:doc "Apply f(index, item) to each element" :tags [:sequence :pure] :see-also [:map]} [f coll]
+(defn map-indexed {:doc "Apply f(index, item) to each element" :tags [:sequence :pure] :see-also [:map] :module :sequences} [f coll]
   (loop [idx 0 result []]
     (if (= idx (count coll))
       result
       (recur (inc idx) (conj result (f idx (nth coll idx)))))))
 
-(defn keep {:doc "Apply f to each element, keep non-nil results" :tags [:sequence :pure] :see-also [:map :filter]} [f coll]
+(defn keep {:doc "Apply f to each element, keep non-nil results" :tags [:sequence :pure] :see-also [:map :filter] :module :sequences} [f coll]
   (loop [idx 0 result []]
     (if (= idx (count coll))
       result
@@ -44,7 +44,7 @@
         (recur (inc idx)
                (if (nil? val) result (conj result val)))))))
 
-(defn take {:doc "Return first n elements" :tags [:sequence :pure]} [n coll]
+(defn take {:doc "Return first n elements" :tags [:sequence :pure] :module :sequences} [n coll]
   (let [len (count coll)
         end (if (< n len) n len)]
     (loop [idx 0 result []]
@@ -52,7 +52,7 @@
         result
         (recur (inc idx) (conj result (nth coll idx)))))))
 
-(defn drop {:doc "Return all but first n elements" :tags [:sequence :pure]} [n coll]
+(defn drop {:doc "Return all but first n elements" :tags [:sequence :pure] :module :sequences} [n coll]
   (let [len (count coll)
         start (if (< n len) n len)]
     (loop [idx start result []]
@@ -60,7 +60,7 @@
         result
         (recur (inc idx) (conj result (nth coll idx)))))))
 
-(defn take-while {:doc "Return leading elements while pred is truthy" :tags [:sequence :pure]} [pred coll]
+(defn take-while {:doc "Return leading elements while pred is truthy" :tags [:sequence :pure] :module :sequences} [pred coll]
   (loop [idx 0 result []]
     (if (= idx (count coll))
       result
@@ -69,7 +69,7 @@
           (recur (inc idx) (conj result item))
           result)))))
 
-(defn drop-while {:doc "Drop leading elements while pred is truthy" :tags [:sequence :pure]} [pred coll]
+(defn drop-while {:doc "Drop leading elements while pred is truthy" :tags [:sequence :pure] :module :sequences} [pred coll]
   (loop [idx 0]
     (if (= idx (count coll))
       []
@@ -77,14 +77,14 @@
         (recur (inc idx))
         (drop idx coll)))))
 
-(defn some {:doc "Return first truthy result of (pred item), or nil" :tags [:sequence :pure]} [pred coll]
+(defn some {:doc "Return first truthy result of (pred item), or nil" :tags [:sequence :pure] :module :sequences} [pred coll]
   (loop [idx 0]
     (if (= idx (count coll))
       nil
       (let [result (pred (nth coll idx))]
         (if result result (recur (inc idx)))))))
 
-(defn every? {:doc "True if pred is truthy for all elements" :tags [:sequence :predicate :pure]} [pred coll]
+(defn every? {:doc "True if pred is truthy for all elements" :tags [:sequence :predicate :pure] :module :sequences} [pred coll]
   (loop [idx 0]
     (if (= idx (count coll))
       true
@@ -92,13 +92,13 @@
         (recur (inc idx))
         false))))
 
-(defn not-any? {:doc "True if pred is falsy for all elements" :tags [:sequence :predicate :pure] :see-also [:some :every?]} [pred coll]
+(defn not-any? {:doc "True if pred is falsy for all elements" :tags [:sequence :predicate :pure] :see-also [:some :every?] :module :sequences} [pred coll]
   (not (some pred coll)))
 
-(defn not-every? {:doc "True if pred is falsy for at least one element" :tags [:sequence :predicate :pure] :see-also [:every?]} [pred coll]
+(defn not-every? {:doc "True if pred is falsy for at least one element" :tags [:sequence :predicate :pure] :see-also [:every?] :module :sequences} [pred coll]
   (not (every? pred coll)))
 
-(defn sort {:doc "Sort collection in ascending order" :tags [:sequence :pure]} [coll]
+(defn sort {:doc "Sort collection in ascending order" :tags [:sequence :pure] :module :sequences} [coll]
   ;; Simple insertion sort — good enough for small collections
   (let [items (vec coll)
         len (count items)]
@@ -114,7 +114,7 @@
                   (recur (dec j) (assoc r (inc j) (nth r j)))
                   (assoc r (inc j) val))))))))))
 
-(defn sort-by {:doc "Sort by key function" :tags [:sequence :pure] :see-also [:sort]} [keyfn coll]
+(defn sort-by {:doc "Sort by key function" :tags [:sequence :pure] :see-also [:sort] :module :sequences} [keyfn coll]
   (let [items (vec coll)
         len (count items)]
     (if (<= len 1)
@@ -130,7 +130,7 @@
                   (recur (dec j) (assoc r (inc j) (nth r j)))
                   (assoc r (inc j) val))))))))))
 
-(defn group-by {:doc "Group elements by (f item), return map of key to vector" :tags [:sequence :collection :pure]} [f coll]
+(defn group-by {:doc "Group elements by (f item), return map of key to vector" :tags [:sequence :collection :pure] :module :sequences} [f coll]
   (reduce
     (fn [acc item]
       (let [k (f item)
@@ -139,14 +139,14 @@
     {}
     coll))
 
-(defn frequencies {:doc "Return map of element to occurrence count" :tags [:sequence :collection :pure]} [coll]
+(defn frequencies {:doc "Return map of element to occurrence count" :tags [:sequence :collection :pure] :module :sequences} [coll]
   (reduce
     (fn [acc item]
       (assoc acc item (inc (get acc item 0))))
     {}
     coll))
 
-(defn distinct {:doc "Return elements with duplicates removed" :tags [:sequence :pure]} [coll]
+(defn distinct {:doc "Return elements with duplicates removed" :tags [:sequence :pure] :module :sequences} [coll]
   (let [seen (atom #{})]
     (filter
       (fn [x]
@@ -155,7 +155,7 @@
           (do (swap! seen conj x) true)))
       coll)))
 
-(defn flatten {:doc "Recursively flatten nested collections" :tags [:sequence :pure]} [coll]
+(defn flatten {:doc "Recursively flatten nested collections" :tags [:sequence :pure] :module :sequences} [coll]
   (reduce
     (fn [acc item]
       (if (or (vector? item) (sequential? item))
@@ -164,7 +164,7 @@
     []
     coll))
 
-(defn interpose {:doc "Insert sep between elements" :tags [:sequence :pure]} [sep coll]
+(defn interpose {:doc "Insert sep between elements" :tags [:sequence :pure] :module :sequences} [sep coll]
   (if (empty? coll)
     []
     (loop [idx 1 result [(first coll)]]
@@ -172,23 +172,23 @@
         result
         (recur (inc idx) (conj (conj result sep) (nth coll idx)))))))
 
-(defn interleave {:doc "Interleave elements from two collections" :tags [:sequence :pure]} [c1 c2]
+(defn interleave {:doc "Interleave elements from two collections" :tags [:sequence :pure] :module :sequences} [c1 c2]
   (let [len (min (count c1) (count c2))]
     (loop [idx 0 result []]
       (if (= idx len)
         result
         (recur (inc idx) (conj (conj result (nth c1 idx)) (nth c2 idx)))))))
 
-(defn zipmap {:doc "Create map from keys and values vectors" :tags [:collection :pure]} [ks vs]
+(defn zipmap {:doc "Create map from keys and values vectors" :tags [:collection :pure] :module :sequences} [ks vs]
   (loop [idx 0 result {}]
     (if (or (= idx (count ks)) (= idx (count vs)))
       result
       (recur (inc idx) (assoc result (nth ks idx) (nth vs idx))))))
 
-(defn mapcat {:doc "Map f over coll and concatenate results" :tags [:sequence :pure] :see-also [:map :concat]} [f coll]
+(defn mapcat {:doc "Map f over coll and concatenate results" :tags [:sequence :pure] :see-also [:map :concat] :module :sequences} [f coll]
   (reduce (fn [acc item] (concat acc (f item))) [] coll))
 
-(defn partition {:doc "Partition coll into groups of n (drops incomplete)" :tags [:sequence :pure] :see-also [:partition-all]} [n coll]
+(defn partition {:doc "Partition coll into groups of n (drops incomplete)" :tags [:sequence :pure] :see-also [:partition-all] :module :sequences} [n coll]
   (loop [idx 0 result []]
     (if (> (+ idx n) (count coll))
       result
@@ -198,7 +198,7 @@
                               part
                               (recur (inc j) (conj part (nth coll (+ idx j)))))))))))
 
-(defn partition-all {:doc "Partition coll into groups of n (includes incomplete)" :tags [:sequence :pure] :see-also [:partition]} [n coll]
+(defn partition-all {:doc "Partition coll into groups of n (includes incomplete)" :tags [:sequence :pure] :see-also [:partition] :module :sequences} [n coll]
   (loop [idx 0 result []]
     (if (>= idx (count coll))
       result
@@ -209,7 +209,7 @@
                                 part
                                 (recur (inc j) (conj part (nth coll j)))))))))))
 
-(defn keep-indexed {:doc "Apply f(index, item), keep non-nil results" :tags [:sequence :pure] :see-also [:keep :map-indexed]} [f coll]
+(defn keep-indexed {:doc "Apply f(index, item), keep non-nil results" :tags [:sequence :pure] :see-also [:keep :map-indexed] :module :sequences} [f coll]
   (loop [idx 0 result []]
     (if (= idx (count coll))
       result
@@ -217,7 +217,7 @@
         (recur (inc idx)
                (if (nil? val) result (conj result val)))))))
 
-(defn partition-by {:doc "Split coll at boundaries where f changes value" :tags [:sequence :pure] :see-also [:group-by]} [f coll]
+(defn partition-by {:doc "Split coll at boundaries where f changes value" :tags [:sequence :pure] :see-also [:group-by] :module :sequences} [f coll]
   (if (empty? coll)
     []
     (loop [idx 1

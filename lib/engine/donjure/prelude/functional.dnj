@@ -1,10 +1,10 @@
 ;; Donjure functional programming utilities
 
-(defn partial {:doc "Return fn with initial args pre-applied" :tags [:functional :pure]} [f &rest initial-args]
+(defn partial {:doc "Return fn with initial args pre-applied" :tags [:functional :pure] :module :functional} [f &rest initial-args]
   (fn [&rest more-args]
     (apply f (concat initial-args more-args))))
 
-(defn comp {:doc "Compose functions right-to-left: ((comp f g) x) = (f (g x))" :tags [:functional :pure]} [&rest fns]
+(defn comp {:doc "Compose functions right-to-left: ((comp f g) x) = (f (g x))" :tags [:functional :pure] :module :functional} [&rest fns]
   (if (empty? fns)
     identity
     (let [reversed-fns (reverse fns)]
@@ -12,22 +12,22 @@
         (let [first-result (apply (first reversed-fns) args)]
           (reduce (fn [acc f] (f acc)) first-result (rest reversed-fns)))))))
 
-(defn complement {:doc "Return fn that negates f's result" :tags [:functional :pure]} [f]
+(defn complement {:doc "Return fn that negates f's result" :tags [:functional :pure] :module :functional} [f]
   (fn [&rest args]
     (not (apply f args))))
 
-(defn juxt {:doc "Return fn that applies each f and collects results in vector" :tags [:functional :pure]} [&rest fns]
+(defn juxt {:doc "Return fn that applies each f and collects results in vector" :tags [:functional :pure] :module :functional} [&rest fns]
   (fn [&rest args]
     (map (fn [f] (apply f args)) fns)))
 
-(defn constantly {:doc "Return fn that always returns val" :tags [:functional :pure]} [val]
+(defn constantly {:doc "Return fn that always returns val" :tags [:functional :pure] :module :functional} [val]
   (fn [&rest args] val))
 
-(defn fnil {:doc "Return fn that replaces nil first arg with default-val" :tags [:functional :pure]} [f default-val]
+(defn fnil {:doc "Return fn that replaces nil first arg with default-val" :tags [:functional :pure] :module :functional} [f default-val]
   (fn [x &rest args]
     (apply f (conj [( if (nil? x) default-val x)] args))))
 
-(defn memoize {:doc "Return cached version of f (by args vector)" :tags [:functional :stateful]} [f]
+(defn memoize {:doc "Return cached version of f (by args vector)" :tags [:functional :stateful] :module :functional} [f]
   (let [cache (atom {})]
     (fn [&rest args]
       (let [key (vec args)

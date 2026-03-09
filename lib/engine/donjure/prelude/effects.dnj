@@ -2,17 +2,22 @@
 ;; Effects separate WHAT code wants from HOW it executes.
 ;; Same code runs in production, test, and replay.
 
-(defn effect {:doc "Create an effect descriptor" :tags [:effect :pure]} [type data]
+(defn effect {:doc "Create an effect descriptor" :tags [:effect :pure] :module :effects} [type data]
   {:type type :data data})
 
-;; (do-effects & effect-forms) → vector of effect maps
-;; Collects multiple effects into a vector.
-;; Note: implemented as a function taking effect values.
-;; Usage: (do-effects (effect :a {}) (effect :b {}))
-;; Since defmacro with varargs collection is complex,
-;; we use a Dart-level variadic function.
+;; do-effects — collect effect descriptors into a vector
+;; Usage: (do-effects (effect :db/insert {:table :users}) (effect :log {:msg "done"}))
+(defmacro do-effects (&rest effect-forms)
+  `(vector ,@effect-forms))
 
-(defn run-with-effects {:doc "Execute effects by dispatching to handler map, returns vector of handler results" :tags [:effect]} [effects handlers]
+;; Register do-effects macro docs (macros don't go through defn)
+(swap! *doc-registry* assoc (quote do-effects)
+  {:doc "Macro: collect effect descriptors into a vector"
+   :args-list [:&effect-forms]
+   :tags [:effect :pure]
+   :module :effects})
+
+(defn run-with-effects {:doc "Execute effects by dispatching to handler map, returns vector of handler results" :tags [:effect] :module :effects} [effects handlers]
   (loop [idx 0 results []]
     (if (= idx (count effects))
       results
@@ -21,5 +26,5 @@
             result (if handler (handler (:data e)) nil)]
         (recur (inc idx) (conj results result))))))
 
-(defn test-effects {:doc "Assert on collected effects without executing them" :tags [:effect :testing :pure]} [effects pred]
+(defn test-effects {:doc "Assert on collected effects without executing them" :tags [:effect :testing :pure] :module :effects} [effects pred]
   (pred effects))

@@ -171,3 +171,75 @@
   (let [d (doc partial)]
     (assert-true (not (nil? (:doc d))) "partial has :doc")
     (assert-true (some (fn [x] (= x :functional)) (:tags d)) "partial tagged :functional"))))
+
+;; === Dart primitive docs ===
+
+(register-test "Dart primitive nil? has doc" (fn []
+  (let [d (doc nil?)]
+    (assert-true (not (nil? (:doc d))) "nil? has :doc")
+    (assert-true (= :predicates (:module d)) "nil? module is :predicates"))))
+
+(register-test "Dart primitive count has doc" (fn []
+  (let [d (doc count)]
+    (assert-true (not (nil? (:doc d))) "count has :doc")
+    (assert-true (= :collections (:module d)) "count module is :collections"))))
+
+(register-test "Dart primitive atom has doc" (fn []
+  (let [d (doc atom)]
+    (assert-true (not (nil? (:doc d))) "atom has :doc")
+    (assert-true (= :atoms (:module d)) "atom module is :atoms"))))
+
+(register-test "Dart primitive str has doc" (fn []
+  (let [d (doc str)]
+    (assert-true (not (nil? (:doc d))) "str has :doc")
+    (assert-true (= :strings (:module d)) "str module is :strings"))))
+
+(register-test "Dart primitive inc has doc" (fn []
+  (let [d (doc inc)]
+    (assert-true (not (nil? (:doc d))) "inc has :doc")
+    (assert-true (= :math (:module d)) "inc module is :math"))))
+
+(register-test "special form if has doc" (fn []
+  (let [d (doc if)]
+    (assert-true (not (nil? (:doc d))) "if has :doc")
+    (assert-true (= :control (:module d)) "if module is :control"))))
+
+;; === Module queries ===
+
+(register-test "find-doc by module :predicates" (fn []
+  (let [results (find-doc {:module :predicates})]
+    (assert-true (some (fn [x] (= x (quote nil?))) results) "nil? in :predicates")
+    (assert-true (some (fn [x] (= x (quote string?))) results) "string? in :predicates"))))
+
+(register-test "find-doc by module :collections" (fn []
+  (let [results (find-doc {:module :collections})]
+    (assert-true (some (fn [x] (= x (quote count))) results) "count in :collections")
+    (assert-true (some (fn [x] (= x (quote assoc))) results) "assoc in :collections"))))
+
+(register-test "find-doc by module :sequences" (fn []
+  (let [results (find-doc {:module :sequences})]
+    (assert-true (some (fn [x] (= x (quote map))) results) "map in :sequences")
+    (assert-true (some (fn [x] (= x (quote reduce))) results) "reduce in :sequences"))))
+
+(register-test "find-doc by module :effects" (fn []
+  (let [results (find-doc {:module :effects})]
+    (assert-true (some (fn [x] (= x (quote effect))) results) "effect in :effects")
+    (assert-true (some (fn [x] (= x (quote run-with-effects))) results) "run-with-effects in :effects"))))
+
+(register-test "find-doc by module :specs" (fn []
+  (let [results (find-doc {:module :specs})]
+    (assert-true (some (fn [x] (= x (quote valid?))) results) "valid? in :specs")
+    (assert-true (some (fn [x] (= x (quote explain))) results) "explain in :specs"))))
+
+(register-test "find-doc by module :docs" (fn []
+  (let [results (find-doc {:module :docs})]
+    (assert-true (some (fn [x] (= x (quote doc*))) results) "doc* in :docs")
+    (assert-true (some (fn [x] (= x (quote find-doc))) results) "find-doc in :docs"))))
+
+(register-test "prelude defn forms have :module" (fn []
+  (let [d (doc map)]
+    (assert-true (= :sequences (:module d)) "map module is :sequences"))
+  (let [d (doc partial)]
+    (assert-true (= :functional (:module d)) "partial module is :functional"))
+  (let [d (doc get-in)]
+    (assert-true (= :nested (:module d)) "get-in module is :nested"))))

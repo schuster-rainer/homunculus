@@ -278,7 +278,7 @@ Defined in Donjure prelude, expand at compile time.
 
 ## Error Handling
 
-`try/catch` provides exception handling. The catch clause binds the error value.
+`try/catch` provides exception handling. The catch clause binds the error value. Only use it for host level error handling, not for control flow. use effects instead.
 
 ```clojure
 ;; Basic try/catch

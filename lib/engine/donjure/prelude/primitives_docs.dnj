@@ -1,0 +1,173 @@
+;; Register documentation for all Dart-level primitives.
+;; These are defined in core_primitives.dart but need *doc-registry* entries.
+
+;; ── Module defs ──
+
+(do
+  ;; Module descriptors — queryable via (find-doc {:module :xyz})
+  (swap! *doc-registry* assoc (quote module:predicates) {:doc "Type predicates — test the type of a value" :module :predicates :tags [:module]})
+  (swap! *doc-registry* assoc (quote module:collections) {:doc "Core collection operations — count, conj, get, assoc, dissoc, etc." :module :collections :tags [:module]})
+  (swap! *doc-registry* assoc (quote module:sequences) {:doc "Higher-order sequence operations — map, filter, reduce, sort, etc." :module :sequences :tags [:module]})
+  (swap! *doc-registry* assoc (quote module:functional) {:doc "Functional programming — partial, comp, juxt, memoize, etc." :module :functional :tags [:module]})
+  (swap! *doc-registry* assoc (quote module:nested) {:doc "Nested data structure operations — get-in, assoc-in, update-in" :module :nested :tags [:module]})
+  (swap! *doc-registry* assoc (quote module:strings) {:doc "String operations — str, subs, name, keyword, symbol" :module :strings :tags [:module]})
+  (swap! *doc-registry* assoc (quote module:atoms) {:doc "Mutable state — atom, deref, reset!, swap!, watches" :module :atoms :tags [:module]})
+  (swap! *doc-registry* assoc (quote module:math) {:doc "Math and numeric operations — inc, dec, abs, pos?, neg?" :module :math :tags [:module]})
+  (swap! *doc-registry* assoc (quote module:comparison) {:doc "Comparison and equality — =, not=, <, >, <=, >=" :module :comparison :tags [:module]})
+  (swap! *doc-registry* assoc (quote module:effects) {:doc "Effect system — effects as data, separating WHAT from HOW" :module :effects :tags [:module]})
+  (swap! *doc-registry* assoc (quote module:docs) {:doc "Structured documentation — doc, find-doc, print-doc" :module :docs :tags [:module]})
+  (swap! *doc-registry* assoc (quote module:specs) {:doc "Gradual specs — def-spec, valid?, explain, instrument" :module :specs :tags [:module]})
+  (swap! *doc-registry* assoc (quote module:control) {:doc "Control flow macros — when, cond, if-let, doseq, dotimes" :module :control :tags [:module]})
+  (swap! *doc-registry* assoc (quote module:threading) {:doc "Threading macros — ->, ->>, as->, some->" :module :threading :tags [:module]})
+  (swap! *doc-registry* assoc (quote module:conversion) {:doc "Type conversion — vec, set, hash-map, hash-set, int, double" :module :conversion :tags [:module]})
+  (swap! *doc-registry* assoc (quote module:io) {:doc "I/O — println, prn" :module :io :tags [:module]})
+  (swap! *doc-registry* assoc (quote module:testing) {:doc "Test framework — register-test, assert-true, assert-throws, run-all-tests" :module :testing :tags [:module]})
+
+  ;; ── Type predicates ──
+  (swap! *doc-registry* assoc (quote nil?) {:doc "True if x is nil" :args-list [:x] :tags [:predicate :pure] :module :predicates})
+  (swap! *doc-registry* assoc (quote some?) {:doc "True if x is not nil" :args-list [:x] :tags [:predicate :pure] :module :predicates})
+  (swap! *doc-registry* assoc (quote true?) {:doc "True if x is exactly true" :args-list [:x] :tags [:predicate :pure] :module :predicates})
+  (swap! *doc-registry* assoc (quote false?) {:doc "True if x is exactly false" :args-list [:x] :tags [:predicate :pure] :module :predicates})
+  (swap! *doc-registry* assoc (quote boolean?) {:doc "True if x is true or false" :args-list [:x] :tags [:predicate :pure] :module :predicates})
+  (swap! *doc-registry* assoc (quote number?) {:doc "True if x is a number (int or double)" :args-list [:x] :tags [:predicate :pure] :module :predicates})
+  (swap! *doc-registry* assoc (quote integer?) {:doc "True if x is an integer" :args-list [:x] :tags [:predicate :pure] :module :predicates})
+  (swap! *doc-registry* assoc (quote float?) {:doc "True if x is a double" :args-list [:x] :tags [:predicate :pure] :module :predicates})
+  (swap! *doc-registry* assoc (quote string?) {:doc "True if x is a string" :args-list [:x] :tags [:predicate :pure] :module :predicates})
+  (swap! *doc-registry* assoc (quote keyword?) {:doc "True if x is a keyword" :args-list [:x] :tags [:predicate :pure] :module :predicates})
+  (swap! *doc-registry* assoc (quote symbol?) {:doc "True if x is a symbol (not a keyword)" :args-list [:x] :tags [:predicate :pure] :module :predicates})
+  (swap! *doc-registry* assoc (quote vector?) {:doc "True if x is a vector" :args-list [:x] :tags [:predicate :pure] :module :predicates})
+  (swap! *doc-registry* assoc (quote map?) {:doc "True if x is a hash-map" :args-list [:x] :tags [:predicate :pure] :module :predicates})
+  (swap! *doc-registry* assoc (quote set?) {:doc "True if x is a hash-set" :args-list [:x] :tags [:predicate :pure] :module :predicates})
+  (swap! *doc-registry* assoc (quote list?) {:doc "True if x is a cons list or nil" :args-list [:x] :tags [:predicate :pure] :module :predicates})
+  (swap! *doc-registry* assoc (quote coll?) {:doc "True if x is any collection (vector, map, set, list)" :args-list [:x] :tags [:predicate :pure] :module :predicates})
+  (swap! *doc-registry* assoc (quote sequential?) {:doc "True if x is ordered (vector or list)" :args-list [:x] :tags [:predicate :pure] :module :predicates})
+  (swap! *doc-registry* assoc (quote associative?) {:doc "True if x supports key-value lookup (map or vector)" :args-list [:x] :tags [:predicate :pure] :module :predicates})
+  (swap! *doc-registry* assoc (quote fn?) {:doc "True if x is callable (function, closure, or multi-fn)" :args-list [:x] :tags [:predicate :pure] :module :predicates})
+  (swap! *doc-registry* assoc (quote atom?) {:doc "True if x is an atom (mutable reference)" :args-list [:x] :tags [:predicate :pure] :module :predicates})
+
+  ;; ── Collection operations ──
+  (swap! *doc-registry* assoc (quote count) {:doc "Return element count. Works on vectors, maps, sets, strings, lists. Nil returns 0" :args-list [:coll] :tags [:collection :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote empty?) {:doc "True if coll has no elements. Nil is empty" :args-list [:coll] :tags [:collection :predicate :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote conj) {:doc "Add items to collection. Vectors append, maps take [k v] pairs, sets add, lists prepend" :args-list [:coll :&items] :tags [:collection :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote first) {:doc "Return first element, or nil if empty" :args-list [:coll] :tags [:collection :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote rest) {:doc "Return all elements after first. Empty coll returns empty" :args-list [:coll] :tags [:collection :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote next) {:doc "Like rest but returns nil instead of empty" :args-list [:coll] :tags [:collection :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote last) {:doc "Return last element" :args-list [:coll] :tags [:collection :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote nth) {:doc "Return element at index. Throws on out-of-bounds" :args-list [:coll :idx] :tags [:collection :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote get) {:doc "Lookup key in map/vector/set. Returns default (nil) if missing" :args-list [:coll :key :&default] :tags [:collection :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote assoc) {:doc "Associate key-value pairs. Works on maps (any keys) and vectors (integer indices)" :args-list [:coll :&kvs] :tags [:collection :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote dissoc) {:doc "Remove keys from map" :args-list [:map :&keys] :tags [:collection :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote merge) {:doc "Merge maps left to right. Later values win" :args-list [:&maps] :tags [:collection :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote keys) {:doc "Return vector of map keys" :args-list [:map] :tags [:collection :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote vals) {:doc "Return vector of map values" :args-list [:map] :tags [:collection :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote contains?) {:doc "True if key exists. Maps check keys, sets check membership, vectors check index bounds" :args-list [:coll :key] :tags [:collection :predicate :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote disj) {:doc "Remove items from set" :args-list [:set :&items] :tags [:collection :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote select-keys) {:doc "Return map with only the specified keys" :args-list [:map :keys-vec] :tags [:collection :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote find) {:doc "Return [key value] entry from map, or nil if key absent" :args-list [:map :key] :tags [:collection :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote merge-with) {:doc "Merge maps, resolving conflicts with (f old new)" :args-list [:f :&maps] :tags [:collection :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote into) {:doc "Pour source elements into target collection" :args-list [:target :source] :tags [:collection :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote concat) {:doc "Concatenate sequences into a vector" :args-list [:&seqs] :tags [:collection :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote reverse) {:doc "Reverse a sequence" :args-list [:coll] :tags [:collection :pure] :module :collections})
+
+  ;; ── Conversion ──
+  (swap! *doc-registry* assoc (quote vec) {:doc "Convert to vector" :args-list [:x] :tags [:conversion :pure] :module :conversion})
+  (swap! *doc-registry* assoc (quote set) {:doc "Convert to hash-set" :args-list [:x] :tags [:conversion :pure] :module :conversion})
+  (swap! *doc-registry* assoc (quote hash-map) {:doc "Create hash-map from key-value pairs" :args-list [:&kvs] :tags [:conversion :pure] :module :conversion})
+  (swap! *doc-registry* assoc (quote hash-set) {:doc "Create hash-set from items" :args-list [:&items] :tags [:conversion :pure] :module :conversion})
+  (swap! *doc-registry* assoc (quote vector) {:doc "Create vector from items" :args-list [:&items] :tags [:conversion :pure] :module :conversion})
+  (swap! *doc-registry* assoc (quote int) {:doc "Convert to integer (from double or string)" :args-list [:x] :tags [:conversion :pure] :module :conversion})
+  (swap! *doc-registry* assoc (quote double) {:doc "Convert to double (from int or string)" :args-list [:x] :tags [:conversion :pure] :module :conversion})
+
+  ;; ── String operations ──
+  (swap! *doc-registry* assoc (quote str) {:doc "Concatenate args as strings. Nil becomes empty string" :args-list [:&args] :tags [:string :pure] :module :strings})
+  (swap! *doc-registry* assoc (quote pr-str) {:doc "Print-representation: concatenate args with spaces, strings quoted" :args-list [:&args] :tags [:string :pure] :module :strings})
+  (swap! *doc-registry* assoc (quote subs) {:doc "Substring: (subs s start) or (subs s start end)" :args-list [:s :start :&end] :tags [:string :pure] :module :strings})
+  (swap! *doc-registry* assoc (quote name) {:doc "Return name string of keyword, symbol, or string" :args-list [:x] :tags [:string :pure] :module :strings})
+  (swap! *doc-registry* assoc (quote namespace) {:doc "Return namespace of keyword, or nil" :args-list [:x] :tags [:string :pure] :module :strings})
+  (swap! *doc-registry* assoc (quote keyword) {:doc "Convert string or symbol to keyword" :args-list [:x] :tags [:string :conversion :pure] :module :strings})
+  (swap! *doc-registry* assoc (quote symbol) {:doc "Convert string to symbol" :args-list [:x] :tags [:string :conversion :pure] :module :strings})
+  (swap! *doc-registry* assoc (quote string-contains?) {:doc "True if string s contains substring sub" :args-list [:s :sub] :tags [:string :predicate :pure] :module :strings})
+
+  ;; ── Atoms ──
+  (swap! *doc-registry* assoc (quote atom) {:doc "Create a mutable atom holding initial value" :args-list [:val] :tags [:atom :stateful] :module :atoms})
+  (swap! *doc-registry* assoc (quote deref) {:doc "Read current value of atom. Also available as @atom" :args-list [:atom] :tags [:atom :pure] :module :atoms})
+  (swap! *doc-registry* assoc (quote reset!) {:doc "Set atom to new value, return new value" :args-list [:atom :val] :tags [:atom :stateful] :module :atoms})
+  (swap! *doc-registry* assoc (quote swap!) {:doc "Apply f to current atom value (+ extra args), set result. (swap! a f) or (swap! a f x y)" :args-list [:atom :f :&args] :tags [:atom :stateful] :module :atoms})
+  (swap! *doc-registry* assoc (quote compare-and-set!) {:doc "Set atom to new if current equals old. Returns true/false" :args-list [:atom :old :new] :tags [:atom :stateful] :module :atoms})
+  (swap! *doc-registry* assoc (quote add-watch) {:doc "Add watcher fn called on atom change: (add-watch a :key (fn [k a old new] ...))" :args-list [:atom :key :f] :tags [:atom :stateful] :module :atoms})
+  (swap! *doc-registry* assoc (quote remove-watch) {:doc "Remove watcher by key" :args-list [:atom :key] :tags [:atom :stateful] :module :atoms})
+
+  ;; ── Comparison & equality ──
+  (swap! *doc-registry* assoc (quote =) {:doc "Deep equality. Works on all types including collections" :args-list [:&args] :tags [:comparison :pure] :module :comparison})
+  (swap! *doc-registry* assoc (quote not=) {:doc "Not equal" :args-list [:a :b] :tags [:comparison :pure] :module :comparison})
+  (swap! *doc-registry* assoc (quote >) {:doc "Greater than" :args-list [:a :b] :tags [:comparison :pure] :module :comparison})
+  (swap! *doc-registry* assoc (quote >=) {:doc "Greater than or equal" :args-list [:a :b] :tags [:comparison :pure] :module :comparison})
+  (swap! *doc-registry* assoc (quote <) {:doc "Less than" :args-list [:a :b] :tags [:comparison :pure] :module :comparison})
+  (swap! *doc-registry* assoc (quote <=) {:doc "Less than or equal" :args-list [:a :b] :tags [:comparison :pure] :module :comparison})
+  (swap! *doc-registry* assoc (quote max) {:doc "Return largest of args" :args-list [:&args] :tags [:comparison :pure] :module :comparison})
+  (swap! *doc-registry* assoc (quote min) {:doc "Return smallest of args" :args-list [:&args] :tags [:comparison :pure] :module :comparison})
+
+  ;; ── Math ──
+  (swap! *doc-registry* assoc (quote inc) {:doc "Increment by 1" :args-list [:n] :tags [:math :pure] :module :math})
+  (swap! *doc-registry* assoc (quote dec) {:doc "Decrement by 1" :args-list [:n] :tags [:math :pure] :module :math})
+  (swap! *doc-registry* assoc (quote abs) {:doc "Absolute value" :args-list [:n] :tags [:math :pure] :module :math})
+  (swap! *doc-registry* assoc (quote pos?) {:doc "True if n > 0" :args-list [:n] :tags [:math :predicate :pure] :module :math})
+  (swap! *doc-registry* assoc (quote neg?) {:doc "True if n < 0" :args-list [:n] :tags [:math :predicate :pure] :module :math})
+  (swap! *doc-registry* assoc (quote zero?) {:doc "True if n = 0" :args-list [:n] :tags [:math :predicate :pure] :module :math})
+  (swap! *doc-registry* assoc (quote even?) {:doc "True if integer is even" :args-list [:n] :tags [:math :predicate :pure] :module :math})
+  (swap! *doc-registry* assoc (quote odd?) {:doc "True if integer is odd" :args-list [:n] :tags [:math :predicate :pure] :module :math})
+
+  ;; ── Logic ──
+  (swap! *doc-registry* assoc (quote not) {:doc "Logical negation. nil and false are falsy, everything else truthy" :args-list [:x] :tags [:logic :pure] :module :comparison})
+  (swap! *doc-registry* assoc (quote identical?) {:doc "True if a and b are the same object (reference equality)" :args-list [:a :b] :tags [:logic :pure] :module :comparison})
+
+  ;; ── Identity ──
+  (swap! *doc-registry* assoc (quote identity) {:doc "Return x unchanged" :args-list [:x] :tags [:functional :pure] :module :functional})
+  (swap! *doc-registry* assoc (quote apply) {:doc "Call f with args, spreading the last arg: (apply f [1 2 3]) or (apply f 0 [1 2])" :args-list [:f :&args] :tags [:functional :pure] :module :functional})
+
+  ;; ── Seq operations (Dart-level) ──
+  (swap! *doc-registry* assoc (quote range) {:doc "Generate integer vector. (range n), (range start end), or (range start end step)" :args-list [:&args] :tags [:sequence :pure] :module :sequences})
+  (swap! *doc-registry* assoc (quote repeat) {:doc "Create vector of n copies of val" :args-list [:n :val] :tags [:sequence :pure] :module :sequences})
+  (swap! *doc-registry* assoc (quote repeatedly) {:doc "Call f n times, collect results in vector" :args-list [:n :f] :tags [:sequence :stateful] :module :sequences})
+
+  ;; ── I/O ──
+  (swap! *doc-registry* assoc (quote println) {:doc "Print args separated by spaces, followed by newline" :args-list [:&args] :tags [:io :side-effect] :module :io})
+  (swap! *doc-registry* assoc (quote prn) {:doc "Print args in readable form (strings quoted), followed by newline" :args-list [:&args] :tags [:io :side-effect] :module :io})
+
+  ;; ── Effects ──
+  ;; do-effects is now a macro defined in effects.dnj, docs registered there
+
+  ;; ── Meta / eval ──
+  (swap! *doc-registry* assoc (quote resolve) {:doc "Look up a global binding by symbol or keyword name" :args-list [:sym] :tags [:meta :pure] :module :docs})
+  (swap! *doc-registry* assoc (quote fn-args) {:doc "Return vector of arg keywords for a function" :args-list [:f] :tags [:meta :pure] :module :docs})
+  (swap! *doc-registry* assoc (quote eval) {:doc "Evaluate a Donjure expression at runtime" :args-list [:expr] :tags [:meta :stateful] :module :docs})
+  (swap! *doc-registry* assoc (quote throw) {:doc "Throw an error. Value is preserved through catch" :args-list [:val] :tags [:error :control] :module :control})
+  (swap! *doc-registry* assoc (quote redef!) {:doc "Rebind a global symbol to a new value (used by instrument)" :args-list [:sym :val] :tags [:meta :stateful] :module :docs})
+
+  ;; ── AST analysis ──
+  (swap! *doc-registry* assoc (quote extract-calls) {:doc "Walk AST, return vector of called function keywords (excluding special forms)" :args-list [:expr] :tags [:meta :pure] :module :docs})
+  (swap! *doc-registry* assoc (quote extract-reads) {:doc "Walk AST, return vector of deref'd atom name keywords" :args-list [:expr] :tags [:meta :pure] :module :docs})
+  (swap! *doc-registry* assoc (quote extract-effects) {:doc "Walk AST, return vector of effect type keywords" :args-list [:expr] :tags [:meta :pure] :module :docs})
+  (swap! *doc-registry* assoc (quote syms-to-keywords) {:doc "Convert vector of symbols to keywords" :args-list [:v] :tags [:meta :pure] :module :docs})
+
+  ;; ── defn macro ──
+  (swap! *doc-registry* assoc (quote defn) {:doc "Define a named function with optional metadata: (defn name {:doc ...} [args] body)" :args-list [:name :&body] :tags [:special :definition] :module :control})
+
+  ;; ── Special forms (not functions, but documentable) ──
+  (swap! *doc-registry* assoc (quote if) {:doc "Conditional: (if test then else). Nil and false are falsy" :args-list [:test :then :else] :tags [:special :control] :module :control})
+  (swap! *doc-registry* assoc (quote do) {:doc "Evaluate forms in sequence, return last" :args-list [:&body] :tags [:special :control] :module :control})
+  (swap! *doc-registry* assoc (quote let) {:doc "Local bindings: (let [x 1 y 2] body)" :args-list [:bindings :&body] :tags [:special :binding] :module :control})
+  (swap! *doc-registry* assoc (quote loop) {:doc "Loop with recur: (loop [i 0] (when (< i 10) (recur (inc i))))" :args-list [:bindings :&body] :tags [:special :iteration] :module :control})
+  (swap! *doc-registry* assoc (quote recur) {:doc "Jump back to enclosing loop/fn with new bindings" :args-list [:&args] :tags [:special :iteration] :module :control})
+  (swap! *doc-registry* assoc (quote fn) {:doc "Create anonymous function: (fn [x y] body) or multi-arity (fn ([x] x) ([x y] (+ x y)))" :args-list [:args :&body] :tags [:special :definition] :module :control})
+  (swap! *doc-registry* assoc (quote def) {:doc "Define or rebind a global variable" :args-list [:name :val] :tags [:special :definition] :module :control})
+  (swap! *doc-registry* assoc (quote quote) {:doc "Return form unevaluated: (quote x) or 'x" :args-list [:form] :tags [:special :meta] :module :control})
+  (swap! *doc-registry* assoc (quote try) {:doc "Error handling: (try body (catch e handler)). Catches host exceptions" :args-list [:&body] :tags [:special :error] :module :control})
+
+  ;; ── Nukata math ops (inherited) ──
+  (swap! *doc-registry* assoc (quote +) {:doc "Add numbers" :args-list [:&args] :tags [:math :pure] :module :math})
+  (swap! *doc-registry* assoc (quote -) {:doc "Subtract numbers" :args-list [:&args] :tags [:math :pure] :module :math})
+  (swap! *doc-registry* assoc (quote *) {:doc "Multiply numbers" :args-list [:&args] :tags [:math :pure] :module :math})
+  (swap! *doc-registry* assoc (quote /) {:doc "Divide numbers" :args-list [:&args] :tags [:math :pure] :module :math})
+  (swap! *doc-registry* assoc (quote %) {:doc "Modulo / remainder" :args-list [:a :b] :tags [:math :pure] :module :math})
+)

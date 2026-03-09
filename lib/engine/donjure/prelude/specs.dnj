@@ -1,0 +1,106 @@
+;; Donjure gradual specs — validate at boundaries
+
+(def *spec-registry* (atom {}))
+
+(defn def-spec* [spec-key spec]
+  (swap! *spec-registry* assoc spec-key spec))
+
+(defmacro def-spec (spec-key spec)
+  `(def-spec* ,spec-key ,spec))
+
+(defn coll-of [pred]
+  (fn [coll]
+    (if (not (vector? coll))
+      false
+      (every? pred coll))))
+
+(defn valid? [spec-key val]
+  (let [spec (get (deref *spec-registry*) spec-key)]
+    (if (nil? spec)
+      false
+      (if (fn? spec)
+        (spec val)
+        (if (map? spec)
+          (every? (fn [k]
+            (let [pred (get spec k)]
+              (if (nil? pred)
+                true
+                (pred (get val k)))))
+            (keys spec))
+          false)))))
+
+(defn explain [spec-key val]
+  (let [spec (get (deref *spec-registry*) spec-key)]
+    (if (nil? spec)
+      [{:error "unknown spec" :spec spec-key}]
+      (if (fn? spec)
+        (if (spec val)
+          nil
+          [{:error "failed predicate" :value val}])
+        (if (map? spec)
+          (let [errors (atom [])]
+            (loop [ks (keys spec) idx 0]
+              (when (not (= idx (count ks)))
+                (let [k (nth ks idx)
+                      pred (get spec k)
+                      v (get val k)]
+                  (when (not (pred v))
+                    (swap! errors conj
+                      (hash-map :key k :predicate (str pred) :got v))))
+                (recur ks (inc idx))))
+            (let [result (deref errors)]
+              (if (empty? result) nil result)))
+          nil)))))
+
+;; ── Instrumentation ──
+
+(def *original-fns* (atom {}))
+
+(defn instrument* [fname]
+  (let [meta-map (get (deref *doc-registry*) fname)
+        spec-in-key (get meta-map :spec-in)
+        spec-out-key (get meta-map :spec-out)
+        original (resolve fname)]
+    (when (nil? original)
+      (throw (str "Cannot instrument undefined: " fname)))
+    (when (and (nil? spec-in-key) (nil? spec-out-key))
+      (throw (str "No :spec-in or :spec-out for " fname)))
+    (swap! *original-fns* assoc fname original)
+    (redef! fname
+      (fn [& args]
+        (when spec-in-key
+          (let [errors (explain spec-in-key (first args))]
+            (when (not (nil? errors))
+              (throw (str "spec-in failed for " fname ": " (pr-str errors))))))
+        (let [result (apply original args)]
+          (when spec-out-key
+            (let [errors (explain spec-out-key result)]
+              (when (not (nil? errors))
+                (throw (str "spec-out failed for " fname ": " (pr-str errors))))))
+          result)))
+    :instrumented))
+
+(defmacro instrument (fname)
+  `(instrument* (quote ,fname)))
+
+(defn unstrument* [fname]
+  (let [orig (get (deref *original-fns*) fname)]
+    (when (not (nil? orig))
+      (redef! fname orig)
+      (swap! *original-fns* dissoc fname))
+    :unstrumented))
+
+(defmacro unstrument (fname)
+  `(unstrument* (quote ,fname)))
+
+;; Register spec function docs
+(do
+  (swap! *doc-registry* assoc (quote def-spec*) {:doc "Register a spec predicate or map under spec-key" :args-list [:spec-key :spec] :tags [:spec] :module :specs})
+  (swap! *doc-registry* assoc (quote def-spec) {:doc "Macro: register a spec — (def-spec :key pred-or-map)" :args-list [:spec-key :spec] :tags [:spec] :module :specs})
+  (swap! *doc-registry* assoc (quote coll-of) {:doc "Return a spec predicate that validates every element with pred" :args-list [:pred] :tags [:spec :pure] :module :specs})
+  (swap! *doc-registry* assoc (quote valid?) {:doc "Check if val satisfies the spec registered under spec-key" :args-list [:spec-key :val] :tags [:spec :pure] :module :specs})
+  (swap! *doc-registry* assoc (quote explain) {:doc "Return vector of error maps if val fails spec, nil if valid" :args-list [:spec-key :val] :tags [:spec :pure] :module :specs})
+  (swap! *doc-registry* assoc (quote instrument*) {:doc "Wrap function fname with spec-in/spec-out validation" :args-list [:fname] :tags [:spec :stateful] :module :specs})
+  (swap! *doc-registry* assoc (quote instrument) {:doc "Macro: instrument a defn for spec validation" :args-list [:fname] :tags [:spec :stateful] :module :specs})
+  (swap! *doc-registry* assoc (quote unstrument*) {:doc "Remove spec instrumentation, restore original function" :args-list [:fname] :tags [:spec :stateful] :module :specs})
+  (swap! *doc-registry* assoc (quote unstrument) {:doc "Macro: remove spec instrumentation" :args-list [:fname] :tags [:spec :stateful] :module :specs}))

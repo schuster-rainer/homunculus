@@ -6,6 +6,16 @@
 (def *results* (atom {:pass 0 :fail 0 :errors []}))
 (def *current-test* (atom nil))
 
+;; Register docs for test framework atoms and functions
+(do
+  (swap! *doc-registry* assoc (quote *tests*) {:doc "Atom holding vector of registered test entries {:name :fn}" :tags [:testing :stateful] :module :testing})
+  (swap! *doc-registry* assoc (quote *results*) {:doc "Atom holding test results map {:pass :fail :errors}" :tags [:testing :stateful] :module :testing})
+  (swap! *doc-registry* assoc (quote *current-test*) {:doc "Atom holding name of currently running test" :tags [:testing :stateful] :module :testing})
+  (swap! *doc-registry* assoc (quote register-test) {:doc "Register a named test function for later execution" :args-list [:test-name :test-fn] :tags [:testing :side-effect] :module :testing})
+  (swap! *doc-registry* assoc (quote assert-true) {:doc "Assert expr is truthy, recording pass/fail with description" :args-list [:expr :desc] :tags [:testing :side-effect] :module :testing})
+  (swap! *doc-registry* assoc (quote assert-throws) {:doc "Assert thunk throws an error, optionally matching substring" :args-list [:thunk :desc :&substr] :tags [:testing :side-effect] :module :testing})
+  (swap! *doc-registry* assoc (quote run-all-tests) {:doc "Run all registered tests, print summary, return results map" :args-list [] :tags [:testing :side-effect] :module :testing}))
+
 ;; Register a test
 (def register-test (fn [test-name test-fn]
   (swap! *tests* conj {:name test-name :fn test-fn})))
