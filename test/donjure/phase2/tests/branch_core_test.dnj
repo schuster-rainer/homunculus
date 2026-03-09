@@ -1,0 +1,49 @@
+;; Branch coverage tests for core.dnj
+;; Targets: if-let else, doseq empty, doseq loop exit, -> atom, -> list, as-> empty, as-> chain.
+
+;; if-let — else path (binding is falsy)
+(register-test "if-let else path" (fn []
+  (assert-true (= (if-let (x nil) :yes :no) :no) "if-let nil goes to else")
+  (assert-true (= (if-let (x false) :yes :no) :no) "if-let false goes to else")))
+
+;; doseq — empty collection
+(register-test "doseq empty" (fn []
+  (let [a (atom 0)]
+    (doseq [x []] (swap! a inc))
+    (assert-true (= @a 0) "doseq empty does not iterate"))))
+
+;; doseq — single element (loop exits after one iteration)
+(register-test "doseq single" (fn []
+  (let [a (atom 0)]
+    (doseq [x [42]] (swap! a inc))
+    (assert-true (= @a 1) "doseq single iterates once"))))
+
+;; -> with atom form (not a list)
+(register-test "-> with symbol" (fn []
+  (assert-true (= (-> 10 inc) 11) "-> with symbol form")))
+
+;; -> with list form
+(register-test "-> with list form" (fn []
+  (assert-true (= (-> 10 (+ 5)) 15) "-> with list form inserts as first arg")))
+
+;; as-> — no forms (identity)
+(register-test "as-> no forms" (fn []
+  (assert-true (= (as-> 10 x) 10) "as-> with no forms returns value")))
+
+;; as-> — multiple forms (TRUE path of `(if forms ...)`)
+(register-test "as-> with forms" (fn []
+  (assert-true (= (as-> 10 v (+ v 5) (* v 2)) 30) "as-> chains multiple forms")))
+
+;; some-> with forms (TRUE path of `(if forms ...)`)
+(register-test "some-> with forms" (fn []
+  (assert-true (= (some-> 5 inc inc) 7) "some-> with forms threads through")))
+
+;; some-> with nil stops early
+(register-test "some-> nil stops" (fn []
+  (assert-true (nil? (some-> nil inc)) "some-> nil returns nil")))
+
+;; some-> with list form (FALSE path of `(not (list? form))`)
+(register-test "some-> with list form" (fn []
+  (assert-true (= (some-> 5 (+ 3)) 8) "some-> with list form threads as first arg")))
+
+(run-all-tests)

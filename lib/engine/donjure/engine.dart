@@ -31,22 +31,28 @@ Dialect: Donjure (Clojure-inspired, LLM-native).
 
   DonjureEngine();
 
+  /// Prelude file names, matching order of [preludeSources].
+  static const _preludeNames = [
+    'core.dnj', 'sequences.dnj', 'functional.dnj', 'nested.dnj',
+    'effects.dnj', 'docs.dnj', 'specs.dnj', 'primitives_docs.dnj',
+  ];
+
   Future<void> ensureInitialized() async {
     if (_initialized) return;
     _interp = await dj.makeInterp();
     registerCorePrimitives(_interp);
     // Load Donjure prelude files
-    for (final source in preludeSources) {
-      await _evalSource(source);
+    for (int i = 0; i < preludeSources.length; i++) {
+      await _evalSource(preludeSources[i], file: _preludeNames[i]);
     }
     _initialized = true;
   }
 
   /// Evaluates a source string through the reader.
-  Future<void> _evalSource(String source) async {
+  Future<void> _evalSource(String source, {String? file}) async {
     final stream = Stream.value(source);
     final lines = stream.transform(const LineSplitter());
-    final reader = DonjureReader(StreamIterator(lines));
+    final reader = DonjureReader(StreamIterator(lines), sourceFile: file);
     for (;;) {
       final sExp = await reader.read();
       if (sExp == #EOF) break;

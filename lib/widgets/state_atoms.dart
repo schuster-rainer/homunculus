@@ -1,15 +1,64 @@
 import 'package:flutter/widgets.dart';
 
+import '../engine/donjure/engine.dart';
+import '../engine/donjure/types.dart';
 import '../engine/lisp_engine.dart';
 
 /// Reactive state atoms for the Lisp engine.
 ///
 /// Each atom is a [ValueNotifier] that can be watched from Lisp to build
 /// reactive Flutter widgets. State survives hot reload (Dart VM preserves it).
+///
+/// On nukata: uses named string atoms (def!, deref, swap!, reset!, watch).
+/// On Donjure: integrates with native DjAtom system — `watch` accepts a
+/// DjAtom directly and builds a reactive widget from it.
 class StateAtoms {
   final Map<String, ValueNotifier<dynamic>> _atoms = {};
 
+  /// Map from DjAtom → ValueNotifier for Donjure integration.
+  final Map<DjAtom, ValueNotifier<dynamic>> _djAtoms = {};
+
   void installInto(LispEngine engine) {
+    if (engine is DonjureEngine) {
+      _installDonjure(engine);
+    } else {
+      _installNukata(engine);
+    }
+  }
+
+  /// Donjure: integrates with native DjAtom via addWatch.
+  /// Usage: (def a (atom 0)) (watch a (fn [v] (text (str v))))
+  /// DjAtom.addWatch fires on every reset!/swap!/compare-and-set!,
+  /// so we don't need to override those — just bridge the notification.
+  void _installDonjure(LispEngine engine) {
+    engine.defineFunction('watch', (args) {
+      final djAtom = args[0] as DjAtom;
+      final builder = args[1];
+
+      // Lazily wrap DjAtom in a ValueNotifier and hook into addWatch
+      final notifier = _djAtoms.putIfAbsent(djAtom, () {
+        final n = ValueNotifier<dynamic>(djAtom.value);
+        // Bridge DjAtom changes → ValueNotifier → Flutter rebuild
+        final watchKey = Object();
+        djAtom.addWatch(watchKey, (key, atom, oldVal, newVal) {
+          n.value = newVal;
+        });
+        return n;
+      });
+
+      // Sync current value in case atom was mutated before watch
+      notifier.value = djAtom.value;
+
+      return ValueListenableBuilder(
+        valueListenable: notifier,
+        builder: (context, value, _) =>
+            engine.apply(builder, [value]) as Widget,
+      );
+    });
+  }
+
+  /// Nukata: string-named atoms (original behavior).
+  void _installNukata(LispEngine engine) {
     engine.defineFunction('def!', (args) {
       final name = args[0] as String;
       final value = args.length > 1 ? args[1] : null;

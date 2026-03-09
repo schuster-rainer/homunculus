@@ -1,0 +1,78 @@
+;; Branch coverage tests for docs.dnj
+;; Targets untested paths in find-doc, print-doc*, list-all-docs, list-modules.
+
+;; find-doc — string search matches :doc field
+(register-test "find-doc string search" (fn []
+  (let [results (find-doc "Return")]
+    (assert-true (not (empty? results)) "find-doc string finds matches"))))
+
+;; find-doc — map search with vector value (tags)
+(register-test "find-doc tags search" (fn []
+  (let [results (find-doc {:tags :pure})]
+    (assert-true (not (empty? results)) "find-doc {:tags :pure} finds pure fns"))))
+
+;; find-doc — map search with direct value match (module)
+(register-test "find-doc module search" (fn []
+  (let [results (find-doc {:module :sequences})]
+    (assert-true (not (empty? results)) "find-doc {:module :sequences} finds sequence fns"))))
+
+;; find-doc — multi-key map search (must match all)
+(register-test "find-doc multi-key search" (fn []
+  (let [results (find-doc {:tags :pure :module :docs})]
+    (assert-true (not (empty? results)) "find-doc multi-key finds docs that match all"))))
+
+;; print-doc* — function with args-list
+(register-test "print-doc with args-list" (fn []
+  (print-doc* (quote map))
+  (assert-true true "print-doc with args-list does not crash")))
+
+;; print-doc* — function with tags
+(register-test "print-doc with tags" (fn []
+  (print-doc* (quote filter))
+  (assert-true true "print-doc with tags does not crash")))
+
+;; print-doc* — function with no doc (nil meta)
+(register-test "print-doc no doc" (fn []
+  (print-doc* (quote nonexistent-sym-xyz))
+  (assert-true true "print-doc on unknown sym does not crash")))
+
+;; list-all-docs — returns non-empty vector
+(register-test "list-all-docs non-empty" (fn []
+  (let [all (list-all-docs)]
+    (assert-true (> (count all) 0) "list-all-docs returns entries")
+    (assert-true (map? (first all)) "each entry is a map"))))
+
+;; list-modules — returns map with module keys
+(register-test "list-modules has modules" (fn []
+  (let [mods (list-modules)]
+    (assert-true (map? mods) "list-modules returns map")
+    (assert-true (> (count (keys mods)) 0) "list-modules has entries")
+    (assert-true (vector? (get mods :sequences)) "module :sequences has symbol vector"))))
+
+;; Register a function with :examples and :see-also and :returns and :args for print-doc coverage
+(do
+  (swap! *doc-registry* assoc (quote test-fn-with-full-meta)
+    {:doc "Test function with full metadata"
+     :args-list [:x :y]
+     :args {:x "first arg" :y "second arg"}
+     :returns "the sum"
+     :tags [:testing]
+     :examples ["(test-fn-with-full-meta 1 2)" "(test-fn-with-full-meta 3 4)"]
+     :see-also [:map :filter]
+     :module :testing}))
+
+;; print-doc* — exercises :args, :returns, :examples, :see-also paths
+(register-test "print-doc full metadata" (fn []
+  (print-doc* (quote test-fn-with-full-meta))
+  (assert-true true "print-doc with full metadata does not crash")))
+
+;; print-doc* on a sym WITHOUT :args-list (FALSE path of :args-list when)
+(do
+  (swap! *doc-registry* assoc (quote bare-doc-sym)
+    {:doc "Bare doc, no args-list, no tags"}))
+
+(register-test "print-doc without args-list" (fn []
+  (print-doc* (quote bare-doc-sym))
+  (assert-true true "print-doc without args-list does not crash")))
+
+(run-all-tests)

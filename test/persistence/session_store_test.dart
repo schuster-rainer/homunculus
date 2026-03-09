@@ -100,5 +100,30 @@ void main() {
       store.clearHistory();
       expect(store.exportDefinitions(), isEmpty);
     });
+
+    test('replay nonexistent file returns empty', () async {
+      final results = await store.replay('/nonexistent/file.lisp', engine);
+      expect(results, isEmpty);
+    });
+
+    test('replay bad code records error', () async {
+      final file = File('${tempDir.path}/bad.lisp');
+      await file.writeAsString('(undefined-fn 1 2 3)');
+
+      final results = await store.replay(file.path, engine);
+      expect(results.length, 1);
+      expect(results.first.succeeded, isFalse);
+      expect(results.first.error, isNotNull);
+    });
+
+    test('ensureInit throws if not initialized', () {
+      final uninit = SessionStore();
+      expect(() => uninit.autoSave(), throwsA(isA<StateError>()));
+    });
+
+    test('listSaved on empty saved dir returns empty', () async {
+      final sessions = await store.listSaved();
+      expect(sessions, isEmpty);
+    });
   });
 }

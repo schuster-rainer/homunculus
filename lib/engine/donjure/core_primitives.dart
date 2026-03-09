@@ -498,7 +498,12 @@ void registerCorePrimitives(Interp interp) {
   def("add-watch", 3, (List a) {
     var atom = a[0];
     if (atom is! DjAtom) throw EvalException("add-watch requires atom", atom);
-    atom.addWatch(a[1] as Object, a[2] as Function);
+    final fn = a[2];
+    final dartFn = fn is Closure
+        ? (Object key, Object? ref, Object? oldVal, Object? newVal) =>
+            interp.eval(Cell(fn, Cell(key, Cell(ref, Cell(oldVal, Cell(newVal, null))))), null)
+        : fn as Function;
+    atom.addWatch(a[1] as Object, dartFn);
     return atom;
   });
 

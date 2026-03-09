@@ -1,6 +1,7 @@
 # CLAUDE.md — Homunculus
 
-ALLWAYS 100% BRANCH COVERAGE, TDD FIRST
+ALLWAYS 100% BRANCH COVERAGE, TDD FIRST.
+We are implementing Clojure In Dart. If you come across any code that is not clojure-reqesque, please refactor it.
 
 ## What This Is
 

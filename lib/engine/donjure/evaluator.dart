@@ -4,6 +4,7 @@
 import "dart:async";
 import "dart:convert";
 
+import 'coverage.dart';
 import 'types.dart';
 
 const intBits = 63;             // 53 for dart2js
@@ -233,12 +234,21 @@ tryParse(String s) {
 
 //----------------------------------------------------------------------
 
+/// Source location for .dnj coverage tracking.
+class SourceLoc {
+  final String file;
+  final int line;
+  const SourceLoc(this.file, this.line);
+  @override String toString() => '$file:$line';
+}
+
 /// Cons cell
 class Cell {
   var car;
   var cdr;
+  SourceLoc? loc;
 
-  Cell(this.car, this.cdr);
+  Cell(this.car, this.cdr, [this.loc]);
   @override String toString() => "($car . $cdr)";
 
   /// Length as a list
@@ -256,7 +266,7 @@ Cell? mapcar(Cell? j, fn(x)) {
     d = mapcar(d, fn);
   if (identical(j.car, a) && identical(j.cdr, d))
     return j;
-  return Cell(a, d);
+  return Cell(a, d, j.loc);
 }
 
 /// foldl(x, (a b c), fn) => fn(fn(fn(x, a), b), c)
@@ -626,6 +636,9 @@ class Interp {
   eval(x, Cell? env) {
     try {
       for (;;) {
+        if (x is Cell && x.loc != null) {
+          DnjCoverage.hitLine(x.loc!.file, x.loc!.line);
+        }
         if (x is Arg) {
           return x.getValue(env);
         } else if (x is Sym) {
@@ -649,7 +662,7 @@ class Interp {
             } else if (fn == prognSym) {
               x = _evalProgN(arg, env);
             } else if (fn == condSym) {
-              x = _evalCond(arg, env);
+              x = _evalCond(arg, env, x.loc);
             } else if (fn == setqSym) {
               return _evalSetQ(arg, env);
             } else if (fn == lambdaSym) {
@@ -705,7 +718,12 @@ class Interp {
               env = selected.makeEnv(this, arg, env);
               x = _evalProgN(selected.body, env);
             } else if (fn is Macro) {
+              final origLoc = x.loc;
               x = fn.expandWith(this, arg);
+              // Propagate source location through macro expansion
+              if (origLoc != null && x is Cell && x.loc == null) {
+                x.loc = origLoc;
+              }
             } else if (fn is BuiltInFunc) {
               return fn.evalWith(this, arg, env);
             } else if (fn is DjKeyword) {
@@ -778,12 +796,24 @@ class Interp {
   }
 
   /// Evaluates a conditional expression and returns the selection unevaluated.
-  _evalCond(Cell? j, Cell? env) {
+  /// [formLoc] is the source location of the enclosing cond/if form (fallback).
+  _evalCond(Cell? j, Cell? env, [SourceLoc? formLoc]) {
+    int clauseIdx = 0;
     for (; j != null; j = cdrCell(j!)) {
       var clause = j!.car;
       if (clause is Cell) {
         var result = eval(clause.car, env);
-        if (result != null && result != false) { // Clojure truthiness
+        bool taken = result != null && result != false; // Clojure truthiness
+        final loc = clause.loc ?? formLoc;
+        if (loc != null) {
+          // Skip recording for literal `true` else clauses — their false
+          // branch is structurally unreachable (true is always truthy).
+          if (clause.car != true) {
+            DnjCoverage.hitBranch(loc.file, loc.line, clauseIdx, taken);
+          }
+        }
+        clauseIdx++;
+        if (taken) {
           Cell? body = cdrCell(clause);
           if (body == null)
             return qqQuote(result);
@@ -852,6 +882,10 @@ class Interp {
         if (k is Macro) {
           Cell? d = cdrCell(j);
           var z = k.expandWith(this, d);
+          // Propagate source location through macro expansion
+          if (j.loc != null && z is Cell && z.loc == null) {
+            z.loc = j.loc;
+          }
           return _expandMacros(z, count - 1);
         } else {
           return mapcar(j, (x) => _expandMacros(x, count));
@@ -995,7 +1029,11 @@ class Interp {
     // Each layer wraps: ((fn [sym] inner) val)
     dynamic inner = Cell(doSym, body); // (do body...)
     for (int i = pairCount - 1; i >= 0; i--) {
-      final sym = bindings[i * 2];
+      var sym = bindings[i * 2];
+      // Handle Arg-compiled binding names from macro expansion inside lambdas
+      // (e.g., as-> with forms: _scanForArgs replaces the binding name before
+      // the macro expands to let)
+      if (sym is Arg) sym = sym.symbol;
       if (sym is! Sym) {
         throw EvalException("let binding name must be symbol", sym ?? "nil");
       }
@@ -1165,8 +1203,15 @@ class Interp {
     if (errSym is! Sym) throw EvalException("catch binding must be a symbol", errSym);
     final handlerBody = cdrCell(catchArgs);
     try {
-      return eval(_evalProgN(bodyForms, env), env);
+      final result = eval(_evalProgN(bodyForms, env), env);
+      if (arg.loc != null) {
+        DnjCoverage.hitBranch(arg.loc!.file, arg.loc!.line, 0, false); // no exception
+      }
+      return result;
     } on EvalException catch (ex) {
+      if (arg.loc != null) {
+        DnjCoverage.hitBranch(arg.loc!.file, arg.loc!.line, 0, true); // exception caught
+      }
       // For user throw: bind original value. For system errors: bind message string.
       final errorVal = (ex is UserThrowException) ? ex.thrownValue : ex.message;
       // Build ((fn [e] handler-body...) error-val) to get proper Arg binding
@@ -1467,8 +1512,10 @@ class Reader {
       return await _parseExpression();
     } on FormatException catch (ex) {
       _erred = true;
+      String line;
+      try { line = _rf.current; } catch (_) { line = '<EOF>'; }
       throw EvalException("syntax error",
-          "${ex.message} -- $_lineNo: ${_rf.current}", false);
+          "${ex.message} -- $_lineNo: $line", false);
     }
   }
 

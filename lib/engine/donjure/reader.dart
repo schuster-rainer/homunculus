@@ -32,12 +32,17 @@ final Sym _derefSym = Sym("deref");
 /// Reader of Lisp/Donjure expressions.
 class DonjureReader {
   final StreamIterator<String> _rf;
+  final String? _sourceFile;
   var _token;
   Iterator<String> _tokens = <String>[].iterator;
   int _lineNo = 0;
   bool _erred = false;
 
-  DonjureReader(this._rf);
+  DonjureReader(this._rf, {String? sourceFile}) : _sourceFile = sourceFile;
+
+  /// Creates a SourceLoc for the current position, or null if no file set.
+  SourceLoc? _loc() =>
+      _sourceFile != null ? SourceLoc(_sourceFile, _lineNo) : null;
 
   /// Reads a Lisp expression; returns #EOF if the input runs out normally.
   Future<Object?> read() async {
@@ -58,16 +63,16 @@ class DonjureReader {
       return await _parseListBody();
     } else if (_token == singleQuoteSym) {
       await _readToken();
-      return Cell(quoteSym, Cell(await _parseExpression(), null));
+      return Cell(quoteSym, Cell(await _parseExpression(), null), _loc());
     } else if (_token == backQuoteSym) {
       await _readToken();
-      return Cell(quasiquoteSym, Cell(await _parseExpression(), null));
+      return Cell(quasiquoteSym, Cell(await _parseExpression(), null), _loc());
     } else if (_token == commaSym) {
       await _readToken();
-      return Cell(unquoteSym, Cell(await _parseExpression(), null));
+      return Cell(unquoteSym, Cell(await _parseExpression(), null), _loc());
     } else if (_token == commaAtSym) {
       await _readToken();
-      return Cell(unquoteSplicingSym, Cell(await _parseExpression(), null));
+      return Cell(unquoteSplicingSym, Cell(await _parseExpression(), null), _loc());
     }
     // ── Donjure extensions ──
     else if (_token == _leftBracketSym) {
@@ -79,7 +84,7 @@ class DonjureReader {
     } else if (_token == _atSym) {
       // @expr → (deref expr)
       await _readToken();
-      return Cell(_derefSym, Cell(await _parseExpression(), null));
+      return Cell(_derefSym, Cell(await _parseExpression(), null), _loc());
     } else if (_token == _hashParenSym) {
       return await _parseAnonFn();
     } else if (_token == _hashUnderscoreSym) {
@@ -163,11 +168,11 @@ class DonjureReader {
     // Build parameter list as a Cell list: (%1 %2 ... %N)
     Cell? params;
     for (int i = maxArg; i >= 1; i--) {
-      params = Cell(Sym('%$i'), params);
+      params = Cell(Sym('%$i'), params, _loc());
     }
 
     // nukata uses (lambda (args) body...), so wrap body in a Cell.
-    return Cell(lambdaSym, Cell(params, Cell(normalizedBody, null)));
+    return Cell(lambdaSym, Cell(params, Cell(normalizedBody, null)), _loc());
   }
 
   /// Replaces bare `%` with `%1` in the s-expression tree.
@@ -180,7 +185,7 @@ class DonjureReader {
       if (identical(newCar, expr.car) && identical(newCdr, expr.cdr)) {
         return expr;
       }
-      return Cell(newCar, newCdr);
+      return Cell(newCar, newCdr, expr.loc);
     }
     return expr;
   }
@@ -219,7 +224,7 @@ class DonjureReader {
       } else {
         e2 = await _parseListBody();
       }
-      return Cell(e1, e2);
+      return Cell(e1, e2, _loc());
     }
   }
 

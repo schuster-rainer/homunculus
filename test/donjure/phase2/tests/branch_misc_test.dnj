@@ -1,0 +1,54 @@
+;; Branch coverage tests for functional.dnj, nested.dnj, effects.dnj
+
+;; === functional.dnj ===
+
+;; comp — no functions (identity)
+(register-test "comp identity" (fn []
+  (let [f (comp)]
+    (assert-true (= (f 42) 42) "comp with no args returns identity"))))
+
+;; memoize — cached result
+(register-test "memoize cached" (fn []
+  (let [call-count (atom 0)
+        f (memoize (fn [x] (swap! call-count inc) (* x 2)))]
+    (assert-true (= (f 5) 10) "memoize first call")
+    (assert-true (= (f 5) 10) "memoize second call same result")
+    (assert-true (= @call-count 1) "memoize only called underlying fn once"))))
+
+;; === nested.dnj ===
+
+;; assoc-in — single key (base case)
+(register-test "assoc-in single key" (fn []
+  (assert-true (= (assoc-in {} [:a] 1) {:a 1}) "assoc-in single key")))
+
+;; update — no extra args
+(register-test "update no extra args" (fn []
+  (assert-true (= (update {:a 1} :a inc) {:a 2}) "update with inc, no extra args")))
+
+;; update-in — no extra args
+(register-test "update-in no extra args" (fn []
+  (assert-true (= (update-in {:a {:b 1}} [:a :b] inc) {:a {:b 2}}) "update-in with inc")))
+
+;; update-in — multi-level path
+(register-test "update-in deep path" (fn []
+  (assert-true (= (update-in {:a {:b {:c 1}}} [:a :b :c] inc) {:a {:b {:c 2}}}) "update-in 3 levels")))
+
+;; === effects.dnj ===
+
+;; run-with-effects — empty effects
+(register-test "run-with-effects empty" (fn []
+  (assert-true (= (run-with-effects [] {}) []) "empty effects returns empty results")))
+
+;; run-with-effects — handler found and executed
+(register-test "run-with-effects with handler" (fn []
+  (let [results (run-with-effects
+                  [{:type :log :data "hello"}]
+                  {:log (fn [d] (str "logged: " d))})]
+    (assert-true (= (count results) 1) "one result for one effect")
+    (assert-true (= (first results) "logged: hello") "handler returned value"))))
+
+;; update-in with extra args, single-level path (FALSE path of nil? args)
+(register-test "update-in with extra args" (fn []
+  (assert-true (= (update-in {:a 1} [:a] + 10) {:a 11}) "update-in with extra args")))
+
+(run-all-tests)

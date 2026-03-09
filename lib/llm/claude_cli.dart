@@ -25,6 +25,31 @@ class ClaudeErrorEvent extends ClaudeEvent {
   ClaudeErrorEvent(this.message);
 }
 
+/// Signature for spawning a process (matches [Process.start]).
+typedef ProcessStarter = Future<Process> Function(
+  String executable,
+  List<String> arguments, {
+  Map<String, String>? environment,
+});
+
+/// Result of running a process to completion.
+///
+/// Mirrors the fields of [ProcessResult] but is not final, so tests
+/// can construct instances freely.
+class RunResult {
+  final int exitCode;
+  final String stdout;
+  final String stderr;
+  RunResult({this.exitCode = 0, this.stdout = '', this.stderr = ''});
+}
+
+/// Signature for running a process to completion.
+typedef ProcessRunner = Future<RunResult> Function(
+  String executable,
+  List<String> arguments, {
+  Map<String, String>? environment,
+});
+
 /// Spawns the `claude` CLI as a subprocess and streams its output.
 ///
 /// Uses `--print --output-format stream-json` to get real-time token events.
@@ -39,6 +64,14 @@ class ClaudeCli {
   final String Function()? systemPromptBuilder;
   final List<String> mcpConfigs;
 
+  /// Injectable process starter for testing. Defaults to [Process.start].
+  @visibleForTesting
+  final ProcessStarter processStart;
+
+  /// Injectable process runner for testing. Defaults to [Process.run].
+  @visibleForTesting
+  final ProcessRunner processRun;
+
   Process? _process;
   bool _running = false;
 
@@ -47,7 +80,24 @@ class ClaudeCli {
     this.systemPrompt,
     this.systemPromptBuilder,
     this.mcpConfigs = const [],
-  });
+    ProcessStarter? processStart,
+    ProcessRunner? processRun,
+  })  : processStart = processStart ?? Process.start,
+        processRun = processRun ?? _defaultProcessRun;
+
+  static Future<RunResult> _defaultProcessRun(
+    String executable,
+    List<String> arguments, {
+    Map<String, String>? environment,
+  }) async {
+    final r = await Process.run(executable, arguments,
+        environment: environment);
+    return RunResult(
+      exitCode: r.exitCode,
+      stdout: r.stdout as String,
+      stderr: r.stderr as String,
+    );
+  }
 
   bool get isRunning => _running;
 
@@ -123,8 +173,8 @@ class ClaudeCli {
       }
 
       // Resolve the actual binary path
-      final which = await Process.run('which', ['claude'], environment: env);
-      final claudePath = (which.stdout as String).trim();
+      final which = await processRun('which', ['claude'], environment: env);
+      final claudePath = which.stdout.trim();
       debugPrint('[ClaudeCli] which claude: "$claudePath" (exit ${which.exitCode})');
       if (which.exitCode != 0) {
         debugPrint('[ClaudeCli] which stderr: ${which.stderr}');
@@ -135,7 +185,7 @@ class ClaudeCli {
       debugPrint('[ClaudeCli] ENV keys: ${env.keys.where((k) => k.startsWith('CLAUDE') || k == 'PATH' || k == 'HOME').join(', ')}');
       debugPrint('[ClaudeCli] PATH: ${env['PATH']}');
 
-      _process = await Process.start(executable, args, environment: env);
+      _process = await processStart(executable, args, environment: env);
       debugPrint('[ClaudeCli] PID: ${_process!.pid}');
 
       // Close stdin immediately — claude --print doesn't need it,
@@ -169,7 +219,7 @@ class ClaudeCli {
         }
         debugPrint('[ClaudeCli] stdout[$lineCount]: ${line.substring(0, line.length.clamp(0, 300))}');
 
-        final event = _parseLine(line);
+        final event = parseLine(line);
         if (event != null) {
           controller.add(event);
         }
@@ -201,7 +251,8 @@ class ClaudeCli {
   /// - {"type": "assistant", "message": {...}} — start of response
   /// - {"type": "content_block_delta", "delta": {"text": "..."}} — text chunk
   /// - {"type": "result", "result": "full text"} — final complete text
-  ClaudeEvent? _parseLine(String line) {
+  @visibleForTesting
+  ClaudeEvent? parseLine(String line) {
     if (line.trim().isEmpty) return null;
 
     try {

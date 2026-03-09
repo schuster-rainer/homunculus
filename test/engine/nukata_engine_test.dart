@@ -329,5 +329,13 @@ void main() {
       expect(result, isA<double>());
       expect((result as double).isInfinite, isTrue);
     });
+
+    test('nested macro definition throws', () async {
+      // Defining a macro inside a lambda (non-null env) triggers line 629
+      expect(
+        () => engine.eval('(lambda () (macro (x) x))'),
+        throwsA(isA<Exception>()),
+      );
+    });
   });
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:mcp_dart/mcp_dart.dart';
 
 import '../../engine/lisp_engine.dart';
@@ -31,7 +32,7 @@ void registerEvalTool(
       final source = args['source'] as String;
       final entry = await bridge.eval(source, source: 'mcp');
       if (entry.isError) {
-        return _buildErrorResult(entry, bridge.engine, projectRoot);
+        return buildErrorResult(entry, bridge.engine, projectRoot);
       }
       if (entry.isWidget) {
         return CallToolResult.fromContent([
@@ -70,7 +71,7 @@ void registerStreamEvalTool(
     ),
     callback: (args, extra) async {
       final source = args['source'] as String;
-      final exprs = _splitExpressions(source);
+      final exprs = splitExpressions(source);
 
       if (exprs.isEmpty) {
         return CallToolResult(
@@ -93,7 +94,7 @@ void registerStreamEvalTool(
           buf.writeln('Evaluated ${results.length}/${exprs.length} expressions');
           buf.writeln(results.join('\n'));
           final errorResult =
-              _buildErrorResult(entry, bridge.engine, projectRoot);
+              buildErrorResult(entry, bridge.engine, projectRoot);
           buf.writeln(
               '\n${(errorResult.content.first as TextContent).text}');
           return CallToolResult(
@@ -127,7 +128,8 @@ void registerStreamEvalTool(
 
 /// Split a string containing multiple s-expressions by balanced parens.
 /// Handles strings (double-quoted) and comments (;).
-List<String> _splitExpressions(String source) {
+@visibleForTesting
+List<String> splitExpressions(String source) {
   final exprs = <String>[];
   var depth = 0;
   var start = -1;
@@ -170,7 +172,7 @@ List<String> _splitExpressions(String source) {
 }
 
 /// Build an enriched error result with context for self-evolution.
-CallToolResult _buildErrorResult(
+CallToolResult buildErrorResult(
     EvalEntry entry, LispEngine engine, String projectRoot) {
   final error = entry.error!;
   final buf = StringBuffer('Error: $error\n');

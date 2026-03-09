@@ -40,9 +40,9 @@ void main() {
       expect(result, isA<Widget>());
     });
 
-    test('def! and deref work', () async {
-      await engine.eval('(def! "counter" 0)');
-      final result = await engine.eval('(deref "counter")');
+    test('def and atom/deref work', () async {
+      await engine.eval('(def counter (atom 0))');
+      final result = await engine.eval('(deref counter)');
       expect(result, equals(0));
     });
 

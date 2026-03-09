@@ -1,0 +1,111 @@
+;; Branch coverage tests for sequences.dnj
+;; Targets untested false/true paths in sequence functions.
+
+;; map — empty collection base case
+(register-test "map empty coll" (fn []
+  (assert-true (= (map inc []) []) "map on empty returns empty")))
+
+;; filter — all falsy (no matches)
+(register-test "filter all falsy" (fn []
+  (assert-true (= (filter even? [1 3 5]) []) "filter with no matches returns empty")))
+
+;; reduce — empty coll with init
+(register-test "reduce empty coll with init" (fn []
+  (assert-true (= (reduce + 0 []) 0) "reduce empty coll returns init")))
+
+;; map-indexed — empty coll
+(register-test "map-indexed empty" (fn []
+  (assert-true (= (map-indexed (fn [i x] [i x]) []) []) "map-indexed empty returns empty")))
+
+;; keep — all nil return
+(register-test "keep all nil" (fn []
+  (assert-true (= (keep (fn [x] nil) [1 2 3]) []) "keep all nil returns empty")))
+
+;; take — n > collection size
+(register-test "take n > size" (fn []
+  (assert-true (= (take 10 [1 2 3]) [1 2 3]) "take with n > size returns all")))
+
+;; take — n < size base case
+(register-test "take n < size" (fn []
+  (assert-true (= (take 2 [1 2 3 4]) [1 2]) "take 2 from 4")))
+
+;; drop — n > collection size
+(register-test "drop n > size" (fn []
+  (assert-true (= (drop 10 [1 2 3]) []) "drop with n > size returns empty")))
+
+;; drop — n=0 base case
+(register-test "drop zero" (fn []
+  (assert-true (= (drop 0 [1 2 3]) [1 2 3]) "drop 0 returns all")))
+
+;; take-while — predicate becomes false
+(register-test "take-while stops" (fn []
+  (assert-true (= (take-while pos? [1 2 -3 4]) [1 2]) "take-while stops at negative")))
+
+;; drop-while — predicate becomes false
+(register-test "drop-while stops" (fn []
+  (assert-true (= (drop-while pos? [1 2 -3 4]) [-3 4]) "drop-while drops leading positives")))
+
+;; some — no match found
+(register-test "some no match" (fn []
+  (assert-true (nil? (some even? [1 3 5])) "some returns nil when no match")))
+
+;; every? — fails early
+(register-test "every? fails" (fn []
+  (assert-true (= (every? pos? [1 2 -3 4]) false) "every? returns false when one fails")))
+
+;; sort — empty / single element
+(register-test "sort empty" (fn []
+  (assert-true (= (sort []) []) "sort empty returns empty")))
+(register-test "sort single" (fn []
+  (assert-true (= (sort [5]) [5]) "sort single returns same")))
+
+;; distinct — duplicates skipped
+(register-test "distinct removes dupes" (fn []
+  (assert-true (= (distinct [1 2 1 3 2]) [1 2 3]) "distinct removes duplicates")))
+
+;; flatten — nested structures
+(register-test "flatten nested" (fn []
+  (assert-true (= (flatten [[1 2] [3 [4]]]) [1 2 3 4]) "flatten nested vectors")))
+
+;; interpose — empty coll
+(register-test "interpose empty" (fn []
+  (assert-true (= (interpose :x []) []) "interpose empty returns empty")))
+
+;; interleave — both same length
+(register-test "interleave same length" (fn []
+  (assert-true (= (interleave [1 2] [3 4]) [1 3 2 4]) "interleave same length")))
+
+;; zipmap — keys shorter than vals
+(register-test "zipmap keys shorter" (fn []
+  (assert-true (= (zipmap [:a :b] [1 2 3]) {:a 1 :b 2}) "zipmap stops at shorter")))
+
+;; partition — incomplete last group dropped
+(register-test "partition drops incomplete" (fn []
+  (assert-true (= (partition 3 [1 2 3 4 5]) [[1 2 3]]) "partition drops incomplete group")))
+
+;; partition-all — all complete groups
+(register-test "partition-all base case" (fn []
+  (assert-true (= (partition-all 2 [1 2 3 4]) [[1 2] [3 4]]) "partition-all even split")))
+
+;; keep-indexed — nil values skipped
+(register-test "keep-indexed skips nil" (fn []
+  (assert-true (= (keep-indexed (fn [i x] (if (even? i) x nil)) [10 20 30 40])
+                  [10 30]) "keep-indexed skips odd indices")))
+
+;; partition-by — boundary changes
+(register-test "partition-by boundaries" (fn []
+  (assert-true (= (partition-by pos? [1 2 -3 -4 5]) [[1 2] [-3 -4] [5]]) "partition-by sign changes")))
+
+;; reduce 2-arity with empty coll calls (f) with no args
+(register-test "reduce empty coll" (fn []
+  (assert-true (= (reduce + []) 0) "reduce empty coll returns (f) = (+) = 0")))
+
+;; flatten with list (not vector) — exercises (sequential? item) TRUE path
+(register-test "flatten with list" (fn []
+  (assert-true (= (flatten [(list 1 2) 3]) [1 2 3]) "flatten with list inside vector")))
+
+;; zipmap where values shorter than keys — exercises (= idx (count vs)) TRUE path
+(register-test "zipmap values shorter" (fn []
+  (assert-true (= (zipmap [:a :b :c] [1 2]) {:a 1 :b 2}) "zipmap stops at shorter values")))
+
+(run-all-tests)

@@ -41,7 +41,7 @@ class HomunculusMcpServer {
   /// Start the MCP HTTP server.
   Future<void> start() async {
     _server = StreamableMcpServer(
-      serverFactory: _createServer,
+      serverFactory: createServerForSession,
       host: 'localhost',
       port: port,
       path: '/mcp',
@@ -54,7 +54,8 @@ class HomunculusMcpServer {
   }
 
   /// Creates a fresh McpServer for each session.
-  McpServer _createServer(String sessionId) {
+  @visibleForTesting
+  McpServer createServerForSession(String sessionId) {
     debugPrint('[MCP] Session created: $sessionId');
 
     final server = McpServer(
@@ -89,17 +90,7 @@ class HomunculusMcpServer {
           '(all defined symbols and their values).',
       inputSchema: JsonSchema.object(properties: {}),
       annotations: const ToolAnnotations(readOnlyHint: true),
-      callback: (args, extra) async {
-        final env = engine.getEnvironment();
-        final entries = env.entries
-            .where((e) => !e.key.startsWith('#'))
-            .map((e) => '${e.key}: ${e.value}')
-            .toList()
-          ..sort();
-        return CallToolResult.fromContent([
-          TextContent(text: entries.join('\n')),
-        ]);
-      },
+      callback: (args, extra) => handleGetEnvironment(args),
     );
   }
 
@@ -108,19 +99,7 @@ class HomunculusMcpServer {
       'environment',
       'homunculus://state/environment',
       (mimeType: 'text/plain', description: 'Current Lisp environment'),
-      (uri, extra) async {
-        final env = engine.getEnvironment();
-        return ReadResourceResult(
-          contents: [
-            ResourceContents.fromJson({
-              'uri': uri.toString(),
-              'text':
-                  env.entries.map((e) => '${e.key}: ${e.value}').join('\n'),
-              'mimeType': 'text/plain',
-            }),
-          ],
-        );
-      },
+      (uri, extra) => handleReadEnvironment(uri),
     );
 
     server.registerResource(
@@ -130,42 +109,79 @@ class HomunculusMcpServer {
         mimeType: 'text/x-dart',
         description: 'Current widget_bindings.dart source code'
       ),
-      (uri, extra) async {
-        final file =
-            File('$projectRoot/lib/widgets/widget_bindings.dart');
-        final content =
-            await file.exists() ? await file.readAsString() : '// not found';
-        return ReadResourceResult(
-          contents: [
-            ResourceContents.fromJson({
-              'uri': uri.toString(),
-              'text': content,
-              'mimeType': 'text/x-dart',
-            }),
-          ],
-        );
-      },
+      (uri, extra) => handleReadWidgetBindings(uri),
     );
 
     server.registerResource(
       'build-status',
       'homunculus://project/status',
       (mimeType: 'application/json', description: 'Current build status'),
-      (uri, extra) async {
-        return ReadResourceResult(
-          contents: [
-            ResourceContents.fromJson({
-              'uri': uri.toString(),
-              'text': jsonEncode({
-                'mode': kReleaseMode ? 'release' : 'debug',
-                'engine': engine.name,
-                'atoms': atoms.snapshot().length,
-              }),
-              'mimeType': 'application/json',
-            }),
-          ],
-        );
-      },
+      (uri, extra) => handleReadBuildStatus(uri),
+    );
+  }
+
+  /// Handles the get_environment tool callback.
+  @visibleForTesting
+  Future<CallToolResult> handleGetEnvironment(
+      Map<String, dynamic> args) async {
+    final env = engine.getEnvironment();
+    final entries = env.entries
+        .where((e) => !e.key.startsWith('#'))
+        .map((e) => '${e.key}: ${e.value}')
+        .toList()
+      ..sort();
+    return CallToolResult.fromContent([
+      TextContent(text: entries.join('\n')),
+    ]);
+  }
+
+  /// Handles the environment resource callback.
+  @visibleForTesting
+  Future<ReadResourceResult> handleReadEnvironment(Uri uri) async {
+    final env = engine.getEnvironment();
+    return ReadResourceResult(
+      contents: [
+        ResourceContents.fromJson({
+          'uri': uri.toString(),
+          'text': env.entries.map((e) => '${e.key}: ${e.value}').join('\n'),
+          'mimeType': 'text/plain',
+        }),
+      ],
+    );
+  }
+
+  /// Handles the widget-bindings resource callback.
+  @visibleForTesting
+  Future<ReadResourceResult> handleReadWidgetBindings(Uri uri) async {
+    final file = File('$projectRoot/lib/widgets/widget_bindings.dart');
+    final content =
+        await file.exists() ? await file.readAsString() : '// not found';
+    return ReadResourceResult(
+      contents: [
+        ResourceContents.fromJson({
+          'uri': uri.toString(),
+          'text': content,
+          'mimeType': 'text/x-dart',
+        }),
+      ],
+    );
+  }
+
+  /// Handles the build-status resource callback.
+  @visibleForTesting
+  Future<ReadResourceResult> handleReadBuildStatus(Uri uri) async {
+    return ReadResourceResult(
+      contents: [
+        ResourceContents.fromJson({
+          'uri': uri.toString(),
+          'text': jsonEncode({
+            'mode': kReleaseMode ? 'release' : 'debug',
+            'engine': engine.name,
+            'atoms': atoms.snapshot().length,
+          }),
+          'mimeType': 'application/json',
+        }),
+      ],
     );
   }
 

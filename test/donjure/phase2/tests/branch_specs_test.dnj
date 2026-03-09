@@ -1,0 +1,101 @@
+;; Branch coverage tests for specs.dnj
+;; Targets untested paths in coll-of, valid?, explain, instrument*, unstrument*.
+
+;; coll-of — non-vector input returns false
+(register-test "coll-of on list returns false" (fn []
+  (let [spec (coll-of number?)]
+    (assert-true (= (spec (list 1 2 3)) false) "coll-of on list returns false"))))
+
+;; valid? — unknown spec key returns false (not nil)
+(register-test "valid? unknown spec" (fn []
+  (assert-true (= (valid? :nonexistent-spec-xyz 42) false) "valid? unknown spec returns false")))
+
+;; explain — function spec passes (returns nil)
+(register-test "explain fn spec passes" (fn []
+  (do
+    (swap! *spec-registry* assoc :test-pos pos?)
+    (assert-true (nil? (explain :test-pos 5)) "explain returns nil on valid value"))))
+
+;; explain — function spec fails
+(register-test "explain fn spec fails" (fn []
+  (do
+    (swap! *spec-registry* assoc :test-pos2 pos?)
+    (let [result (explain :test-pos2 -1)]
+      (assert-true (not (nil? result)) "explain returns error on invalid")
+      (assert-true (vector? result) "explain returns vector of errors")))))
+
+;; explain — map spec, single field fails
+(register-test "explain map spec single fail" (fn []
+  (do
+    (swap! *spec-registry* assoc :test-person {:age pos?})
+    (let [result (explain :test-person {:age -1})]
+      (assert-true (not (nil? result)) "explain map spec returns errors")))))
+
+;; explain — map spec, all fields pass (returns nil)
+(register-test "explain map spec all pass" (fn []
+  (do
+    (swap! *spec-registry* assoc :test-person2 {:age pos? :name string?})
+    (assert-true (nil? (explain :test-person2 {:age 5 :name "alice"})) "explain map spec nil on valid"))))
+
+;; explain — map spec, multiple fields fail
+(register-test "explain map spec multi fail" (fn []
+  (do
+    (swap! *spec-registry* assoc :test-person3 {:age pos? :name string?})
+    (let [result (explain :test-person3 {:age -1 :name 123})]
+      (assert-true (= (count result) 2) "explain returns 2 errors for 2 failing fields")))))
+
+;; instrument* — function with no specs throws
+(register-test "instrument no-spec throws" (fn []
+  (do
+    (defn test-no-spec-fn [] 42)
+    (assert-throws (fn [] (instrument test-no-spec-fn)) "instrument no-spec throws"))))
+
+;; instrument* — undefined function throws
+(register-test "instrument undefined throws" (fn []
+  (assert-throws (fn [] (instrument* (quote undefined-fn-xyz))) "instrument undefined throws")))
+
+;; instrument + unstrument round trip
+;; spec-in/spec-out must be spec-registry KEYS, not raw functions
+(register-test "instrument and unstrument round trip" (fn []
+  (do
+    (def-spec :test-pos-in pos?)
+    (def-spec :test-pos-out pos?)
+    (defn test-spec-fn {:spec-in :test-pos-in :spec-out :test-pos-out} [x] (+ x 1))
+    (instrument test-spec-fn)
+    ;; Valid input works
+    (assert-true (= (test-spec-fn 5) 6) "instrumented fn works with valid input")
+    ;; Invalid input throws
+    (assert-throws (fn [] (test-spec-fn -1)) "instrumented fn rejects invalid input" "spec-in")
+    ;; Unstrument restores
+    (unstrument test-spec-fn)
+    (assert-true (= (test-spec-fn -1) 0) "unstrumented fn accepts any input"))))
+
+;; instrument — spec-out validation fails
+(register-test "instrument spec-out rejects" (fn []
+  (do
+    (def-spec :test-num-in number?)
+    (def-spec :test-pos-out2 pos?)
+    (defn test-bad-out-fn {:spec-in :test-num-in :spec-out :test-pos-out2} [x] (- x 10))
+    (instrument test-bad-out-fn)
+    ;; Input valid but output fails spec-out
+    (assert-throws (fn [] (test-bad-out-fn 3)) "instrumented fn rejects bad output" "spec-out"))))
+
+;; unstrument on never-instrumented function (FALSE path: orig is nil)
+(register-test "unstrument not instrumented" (fn []
+  (defn never-instrumented-fn [] 42)
+  (unstrument never-instrumented-fn)
+  (assert-true (= (never-instrumented-fn) 42) "unstrument on non-instrumented fn is no-op")))
+
+;; valid? map spec with nil predicate (TRUE path of nil? pred)
+(register-test "valid? map spec nil pred" (fn []
+  (do
+    (swap! *spec-registry* assoc :test-nil-pred {:name nil})
+    (assert-true (= (valid? :test-nil-pred {:name "anything"}) true) "nil pred means key passes"))))
+
+;; valid? map spec where pred fails (TRUE path of pred call returning false)
+(register-test "valid? map spec pred fails" (fn []
+  (do
+    (swap! *spec-registry* assoc :test-pred-fail {:age pos?})
+    (assert-true (= (valid? :test-pred-fail {:age -1}) false) "pred fails returns false"))))
+
+(run-all-tests)
