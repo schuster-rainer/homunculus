@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutterlisp/engine/donjure/coverage.dart';
 import 'package:flutterlisp/engine/donjure/engine.dart';
 import 'package:flutterlisp/engine/donjure/evaluator.dart';
+import 'package:flutterlisp/engine/donjure/persistent_hash_map.dart';
+import 'package:flutterlisp/engine/donjure/persistent_vector.dart';
 import 'package:flutterlisp/engine/donjure/types.dart';
 
 void main() {
@@ -1660,4 +1662,503 @@ void main() {
       expect(catchSym.name, 'catch');
     });
   });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // Transient operations (core_primitives.dart lines 767-825)
+  // ═══════════════════════════════════════════════════════════════════════
+
+  group('transient operations', () {
+    test('transient creates TransientVector from vector', () async {
+      final r = await engine.eval('(transient [1 2 3])');
+      expect(r, isA<TransientVector>());
+      expect((r as TransientVector).length, 3);
+    });
+
+    test('transient creates TransientHashMap from hashmap', () async {
+      final r = await engine.eval('(transient {:a 1 :b 2})');
+      expect(r, isA<TransientHashMap>());
+      expect((r as TransientHashMap).length, 2);
+    });
+
+    test('persistent! round-trips vector', () async {
+      final r = await engine.eval('(persistent! (transient [1 2 3]))');
+      expect(r, isA<DjVector>());
+      final v = r as DjVector;
+      expect(v.length, 3);
+      expect(v[0], 1);
+      expect(v[1], 2);
+      expect(v[2], 3);
+    });
+
+    test('persistent! round-trips hashmap', () async {
+      final r = await engine.eval('(persistent! (transient {:a 1}))');
+      expect(r, isA<DjHashMap>());
+      final m = r as DjHashMap;
+      expect(m.length, 1);
+    });
+
+    test('conj! on transient vector', () async {
+      final r = await engine.eval('(persistent! (conj! (transient [1 2]) 3))');
+      expect(r, isA<DjVector>());
+      final v = r as DjVector;
+      expect(v.length, 3);
+      expect(v[0], 1);
+      expect(v[1], 2);
+      expect(v[2], 3);
+    });
+
+    test('conj! on transient hashmap', () async {
+      final r = await engine.eval('(persistent! (conj! (transient {:a 1}) [:b 2]))');
+      expect(r, isA<DjHashMap>());
+      final m = r as DjHashMap;
+      expect(m.length, 2);
+    });
+
+    test('assoc! on transient vector', () async {
+      final r = await engine.eval('(persistent! (assoc! (transient [1 2 3]) 0 99))');
+      expect(r, isA<DjVector>());
+      final v = r as DjVector;
+      expect(v.length, 3);
+      expect(v[0], 99);
+      expect(v[1], 2);
+      expect(v[2], 3);
+    });
+
+    test('assoc! on transient hashmap', () async {
+      final r = await engine.eval('(persistent! (assoc! (transient {:a 1}) :b 2))');
+      expect(r, isA<DjHashMap>());
+      final m = r as DjHashMap;
+      expect(m.length, 2);
+    });
+
+    test('dissoc! on transient hashmap', () async {
+      final r = await engine.eval('(persistent! (dissoc! (transient {:a 1 :b 2}) :a))');
+      expect(r, isA<DjHashMap>());
+      final m = r as DjHashMap;
+      expect(m.length, 1);
+    });
+
+    test('full workflow: transient vector conj! persistent!', () async {
+      final r = await engine.eval('(persistent! (conj! (transient [1 2]) 3))');
+      expect(r, isA<DjVector>());
+      final v = r as DjVector;
+      expect(v.length, 3);
+      expect(v[0], 1);
+      expect(v[1], 2);
+      expect(v[2], 3);
+    });
+
+    test('full workflow: transient hashmap assoc! persistent!', () async {
+      final r = await engine.eval('(persistent! (assoc! (transient {:a 1}) :b 2))');
+      expect(r, isA<DjHashMap>());
+      final m = r as DjHashMap;
+      expect(m.length, 2);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // DjVector peek, pop, nth (types.dart lines 86, 89, 96)
+  // ═══════════════════════════════════════════════════════════════════════
+
+  group('DjVector peek, pop, nth (types.dart lines 86, 89, 96)', () {
+    test('peek returns last element', () async {
+      final r = await engine.eval('(peek [1 2 3])');
+      expect(r, 3);
+    });
+
+    test('pop returns vector without last element', () async {
+      final r = await engine.eval('(pop [1 2 3])');
+      expect(r, isA<DjVector>());
+      final v = r as DjVector;
+      expect(v.length, 2);
+      expect(v[0], 1);
+      expect(v[1], 2);
+    });
+
+    test('nth returns element at index', () async {
+      final r = await engine.eval('(nth [10 20 30] 1)');
+      expect(r, 20);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // into with nil source (core_primitives.dart line 730)
+  // ═══════════════════════════════════════════════════════════════════════
+
+  group('into with nil source (line 730)', () {
+    test('into [] nil returns empty vector', () async {
+      final r = await engine.eval('(into [] nil)');
+      expect(r, isA<DjVector>());
+      expect((r as DjVector).length, 0);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // add-watch with Closure (core_primitives.dart lines 505-506)
+  // ═══════════════════════════════════════════════════════════════════════
+
+  group('add-watch with Closure invocation (lines 505-506)', () {
+    test('add-watch closure is called on swap!', () async {
+      final r = await engine.eval('''
+        (do
+          (def a (atom 0))
+          (add-watch a :watcher (fn [key ref old new] old))
+          (swap! a inc)
+          @a)
+      ''');
+      expect(r, 1);
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // peek/pop/into/transient/persistent!/conj!/assoc!/dissoc! edge cases
+  // (core_primitives.dart lines 170-175, 181, 748, 788, 795, 806-808,
+  //  813-837, 843)
+  // ═══════════════════════════════════════════════════════════════════════
+
+  group('core_primitives coverage gaps', () {
+    test('peek on Cell (linked list) returns first element (lines 170-174)',
+        () async {
+      final r = await engine.eval("(peek '(1 2 3))");
+      expect(r, 1);
+    });
+
+    test('peek on unsupported type throws (line 175)', () async {
+      expect(() => engine.eval('(peek 42)'), throwsA(isA<Exception>()));
+    });
+
+    test('pop on unsupported type throws (line 181)', () async {
+      expect(() => engine.eval('(pop 42)'), throwsA(isA<Exception>()));
+    });
+
+    test('into with hashmap target and nil source (line 748)', () async {
+      final r = await engine.eval('(into {:a 1} nil)');
+      expect(r, isA<DjHashMap>());
+      expect((r as DjHashMap).length, 1);
+    });
+
+    test('transient on unsupported type throws (line 788)', () async {
+      expect(() => engine.eval('(transient 42)'), throwsA(isA<Exception>()));
+    });
+
+    test('persistent! on unsupported type throws (line 795)', () async {
+      expect(
+          () => engine.eval('(persistent! 42)'), throwsA(isA<Exception>()));
+    });
+
+    test('conj! on transient map with non-vector val throws (line 806)',
+        () async {
+      expect(() => engine.eval('(conj! (transient {:a 1}) 42)'),
+          throwsA(isA<Exception>()));
+    });
+
+    test('conj! on unsupported type throws (line 808)', () async {
+      expect(() => engine.eval('(conj! 42 1)'), throwsA(isA<Exception>()));
+    });
+
+    test('dissoc! on unsupported type throws (line 843)', () async {
+      expect(
+          () => engine.eval('(dissoc! 42 :a)'), throwsA(isA<Exception>()));
+    });
+
+    test('assoc! with odd number of kv pairs throws (line 817)', () async {
+      expect(() => engine.eval('(assoc! (transient [1]) 0)'),
+          throwsA(isA<Exception>()));
+    });
+
+    test('assoc! on unsupported type throws (line 837)', () async {
+      expect(() => engine.eval('(assoc! 42 :a 1)'),
+          throwsA(isA<Exception>()));
+    });
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // Evaluator coverage gaps: void variable, nukata-style let, quasiquote
+  // Lines 672, 1071+, 1410/1437/1487
+  // ═══════════════════════════════════════════════════════════════════════
+
+  group('Evaluator coverage gaps', () {
+    test('void variable throws EvalException (line 672)', () async {
+      expect(
+          () => engine.eval('undefined_xyz_symbol'),
+          throwsA(isA<EvalException>()));
+    });
+
+    test('nukata-style let with parenthesized pairs (lines 1071+)', () async {
+      final r = await engine.eval('(let ((x 1) (y 2)) (+ x y))');
+      expect(r, equals(3));
+    });
+
+    test('nukata-style let with single binding pair', () async {
+      final r = await engine.eval('(let ((a 10)) (* a 2))');
+      expect(r, equals(20));
+    });
+
+    test('nukata-style let with bare symbol defaults to nil', () async {
+      final r = await engine.eval('(let ((x 1) y) x)');
+      expect(r, equals(1));
+    });
+
+    test('quasiquote vector with unquote (lines 1410, 1437)', () async {
+      final r = await engine.eval('(let [x 1] `[,x 2 3])');
+      expect(r, isA<DjVector>());
+      final v = r as DjVector;
+      expect(v.length, equals(3));
+      expect(v[0], equals(1));
+      expect(v[1], equals(2));
+      expect(v[2], equals(3));
+    });
+
+    test('quasiquote list with unquote (line 1487)', () async {
+      final r = await engine.eval('(let [x 42] `(,x 2 3))');
+      expect(r, isA<Cell>());
+      // First element should be the resolved value 42
+      final c = r as Cell;
+      expect(c.car, equals(42));
+    });
+
+    // Note: DjVector quasiquote with splice-unquote is a known limitation
+    // (unquotes inside vector literals are opaque). Skipping that test.
+  });
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // Transient operations on HashCollisionNode
+  // (persistent_hash_map.dart lines 524-591, 602-613)
+  // ═══════════════════════════════════════════════════════════════════════
+
+  group('Transient HashCollisionNode operations', () {
+    test('tAssoc: update existing collision key value', () {
+      // Exercises _HashCollisionNode.tAssoc idx != -1 path (lines 567-568)
+      final k1 = _CollisionKey(1);
+      final k2 = _CollisionKey(2);
+      final k3 = _CollisionKey(3);
+
+      var phm = PersistentHashMap.empty();
+      phm = phm.assoc(k1, 'a');
+      phm = phm.assoc(k2, 'b');
+      phm = phm.assoc(k3, 'c');
+      expect(phm.length, 3);
+
+      final t = phm.asTransient();
+      t.assoc(k2, 'B');
+      final result = t.persistent();
+
+      expect(result.length, 3);
+      expect(result.get(k1), 'a');
+      expect(result.get(k2), 'B');
+      expect(result.get(k3), 'c');
+    });
+
+    test('tAssoc: identical value on existing key is no-op', () {
+      // Exercises line 567: identical(array[idx + 1], val) → return this
+      final k1 = _CollisionKey(1);
+      final k2 = _CollisionKey(2);
+      const sharedVal = 'a';
+
+      var phm = PersistentHashMap.empty();
+      phm = phm.assoc(k1, sharedVal);
+      phm = phm.assoc(k2, 'b');
+
+      final t = phm.asTransient();
+      t.assoc(k1, sharedVal); // identical value
+      final result = t.persistent();
+
+      expect(result.length, 2);
+      expect(result.get(k1), 'a');
+      expect(result.get(k2), 'b');
+    });
+
+    test('tAssoc: add new collision key (array has room)', () {
+      // Exercises lines 571-578: array has room after _ensureEditable
+      final k1 = _CollisionKey(1);
+      final k2 = _CollisionKey(2);
+
+      var phm = PersistentHashMap.empty();
+      phm = phm.assoc(k1, 'a');
+      phm = phm.assoc(k2, 'b');
+
+      final t = phm.asTransient();
+      // First assoc triggers _ensureEditable → allocates 2*(count+1)=6 slots
+      t.assoc(k1, 'A');
+      // Second adds new key — 6 slots > 2*2 used, so room exists
+      final k3 = _CollisionKey(3);
+      t.assoc(k3, 'c');
+      final result = t.persistent();
+
+      expect(result.length, 3);
+      expect(result.get(k1), 'A');
+      expect(result.get(k2), 'b');
+      expect(result.get(k3), 'c');
+    });
+
+    test('tAssoc: add new collision key (array full, needs expansion)', () {
+      // Exercises lines 580-587: array.length <= 2*count → expand
+      final k1 = _CollisionKey(1);
+      final k2 = _CollisionKey(2);
+      final k3 = _CollisionKey(3);
+      final k4 = _CollisionKey(4);
+      final k5 = _CollisionKey(5);
+
+      var phm = PersistentHashMap.empty();
+      phm = phm.assoc(k1, 'a');
+      phm = phm.assoc(k2, 'b');
+      phm = phm.assoc(k3, 'c');
+
+      final t = phm.asTransient();
+      // _ensureEditable allocates 2*(3+1)=8 slots; we have 3 keys using 6.
+      // Adding k4 uses the room (slots 6-7). Now 8 slots, 4 keys, full.
+      t.assoc(k4, 'd');
+      // Adding k5: array.length(8) == 2*count(8) → expansion path
+      t.assoc(k5, 'e');
+      final result = t.persistent();
+
+      expect(result.length, 5);
+      expect(result.get(k1), 'a');
+      expect(result.get(k2), 'b');
+      expect(result.get(k3), 'c');
+      expect(result.get(k4), 'd');
+      expect(result.get(k5), 'e');
+    });
+
+    test('tAssoc: different hash nests in BitmapIndexedNode', () {
+      // Exercises lines 589-591: hash != this.hash in tAssoc
+      final k1 = _CollisionKey(1);
+      final k2 = _CollisionKey(2);
+
+      var phm = PersistentHashMap.empty();
+      phm = phm.assoc(k1, 'a');
+      phm = phm.assoc(k2, 'b');
+
+      final t = phm.asTransient();
+      t.assoc('normal-key', 'x'); // different hashCode from 42
+      final result = t.persistent();
+
+      expect(result.length, 3);
+      expect(result.get(k1), 'a');
+      expect(result.get(k2), 'b');
+      expect(result.get('normal-key'), 'x');
+    });
+
+    test('tWithout: remove existing collision key (count > 1)', () {
+      // Exercises lines 602-614: tWithout with count > 1
+      final k1 = _CollisionKey(1);
+      final k2 = _CollisionKey(2);
+      final k3 = _CollisionKey(3);
+
+      var phm = PersistentHashMap.empty();
+      phm = phm.assoc(k1, 'a');
+      phm = phm.assoc(k2, 'b');
+      phm = phm.assoc(k3, 'c');
+
+      final t = phm.asTransient();
+      t.without(k2);
+      final result = t.persistent();
+
+      expect(result.length, 2);
+      expect(result.get(k1), 'a');
+      expect(result.containsKey(k2), false);
+      expect(result.get(k3), 'c');
+    });
+
+    test('tWithout: non-existent collision key is no-op', () {
+      // Exercises line 605: idx == -1 → return this
+      final k1 = _CollisionKey(1);
+      final k2 = _CollisionKey(2);
+
+      var phm = PersistentHashMap.empty();
+      phm = phm.assoc(k1, 'a');
+      phm = phm.assoc(k2, 'b');
+
+      final t = phm.asTransient();
+      t.without(_CollisionKey(99)); // not present
+      final result = t.persistent();
+
+      expect(result.length, 2);
+      expect(result.get(k1), 'a');
+      expect(result.get(k2), 'b');
+    });
+
+    test('tWithout: remove last collision key returns null node', () {
+      // Exercises line 607: count == 1 → return null
+      final k1 = _CollisionKey(1);
+      final k2 = _CollisionKey(2);
+
+      var phm = PersistentHashMap.empty();
+      phm = phm.assoc(k1, 'a');
+      phm = phm.assoc(k2, 'b');
+
+      final t = phm.asTransient();
+      t.without(k1);
+      t.without(k2); // count becomes 1, then removed → null
+      final result = t.persistent();
+
+      expect(result.length, 0);
+      expect(result.containsKey(k1), false);
+      expect(result.containsKey(k2), false);
+    });
+
+    test('_ensureEditable: same edit token reuses node', () {
+      // Exercises line 525: identical(this.edit, edit) → return this
+      final k1 = _CollisionKey(1);
+      final k2 = _CollisionKey(2);
+      final k3 = _CollisionKey(3);
+
+      var phm = PersistentHashMap.empty();
+      phm = phm.assoc(k1, 'a');
+      phm = phm.assoc(k2, 'b');
+
+      final t = phm.asTransient();
+      // First tAssoc: _ensureEditable copies (different edit)
+      t.assoc(k1, 'A');
+      // Second tAssoc: same edit token → reuses node
+      t.assoc(k2, 'B');
+      // Third: add new key, reuses again
+      t.assoc(k3, 'c');
+      final result = t.persistent();
+
+      expect(result.length, 3);
+      expect(result.get(k1), 'A');
+      expect(result.get(k2), 'B');
+      expect(result.get(k3), 'c');
+    });
+
+    test('mixed transient operations on collision keys', () {
+      final k1 = _CollisionKey(1);
+      final k2 = _CollisionKey(2);
+      final k3 = _CollisionKey(3);
+      final k4 = _CollisionKey(4);
+
+      var phm = PersistentHashMap.empty();
+      phm = phm.assoc(k1, 'a');
+      phm = phm.assoc(k2, 'b');
+      phm = phm.assoc(k3, 'c');
+
+      final t = phm.asTransient();
+      t.assoc(k1, 'A');        // update existing
+      t.without(k2);           // remove
+      t.assoc(k4, 'd');        // add new
+      t.assoc(k3, 'c');        // same value (no-op after _ensureEditable)
+      final result = t.persistent();
+
+      expect(result.length, 3);
+      expect(result.get(k1), 'A');
+      expect(result.containsKey(k2), false);
+      expect(result.get(k3), 'c');
+      expect(result.get(k4), 'd');
+    });
+  });
+}
+
+/// Key class that forces hash collisions -- all instances hash to the same
+/// value. This triggers `_HashCollisionNode` paths in PersistentHashMap.
+class _CollisionKey {
+  final int id;
+  _CollisionKey(this.id);
+  @override
+  int get hashCode => 42;
+  @override
+  bool operator ==(Object other) =>
+      other is _CollisionKey && other.id == id;
+  @override
+  String toString() => 'CK($id)';
 }

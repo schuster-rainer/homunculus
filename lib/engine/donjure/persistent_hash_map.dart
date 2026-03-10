@@ -35,12 +35,23 @@ class PHMEntry {
 // INode interface
 // ═══════════════════════════════════════════════════════════════════════
 
+/// Mutable box for signaling leaf addition/removal in transient ops.
+class _Box {
+  Object? val;
+}
+
 abstract class _INode {
   /// Returns (newNode, addedLeaf) — addedLeaf is true if a new entry was added.
   (_INode, bool) assoc(int shift, int hash, Object? key, Object? val);
 
+  /// Transient assoc — mutates in-place when edit token matches.
+  _INode tAssoc(Object edit, int shift, int hash, Object? key, Object? val, _Box addedLeaf);
+
   /// Returns new node, or null if this node should be removed.
   _INode? without(int shift, int hash, Object? key);
+
+  /// Transient without — mutates in-place when edit token matches.
+  _INode? tWithout(Object edit, int shift, int hash, Object? key, _Box removedLeaf);
 
   /// Returns value for key, or [notFound].
   Object? find(int shift, int hash, Object? key, Object? notFound);
@@ -57,14 +68,52 @@ abstract class _INode {
 // ═══════════════════════════════════════════════════════════════════════
 
 class _BitmapIndexedNode implements _INode {
-  static final _BitmapIndexedNode empty = _BitmapIndexedNode(0, []);
+  static final _BitmapIndexedNode empty = _BitmapIndexedNode(null, 0, []);
 
+  Object? edit;
   int bitmap;
   List<Object?> array; // [key0, val0, key1, val1, ...] or [null, subNode, ...]
 
-  _BitmapIndexedNode(this.bitmap, this.array);
+  _BitmapIndexedNode(this.edit, this.bitmap, this.array);
 
   int _index(int bit) => _bitCount(bitmap & (bit - 1));
+
+  _BitmapIndexedNode _ensureEditable(Object edit) {
+    if (identical(this.edit, edit)) return this;
+    final n = _bitCount(bitmap);
+    // Allocate with room for growth
+    final newArray = List<Object?>.filled(n >= 0 ? 2 * (n + 1) : 4, null);
+    for (var i = 0; i < 2 * n; i++) {
+      newArray[i] = array[i];
+    }
+    return _BitmapIndexedNode(edit, bitmap, newArray);
+  }
+
+  _BitmapIndexedNode _editAndSet(Object edit, int i, Object? a) {
+    final editable = _ensureEditable(edit);
+    editable.array[i] = a;
+    return editable;
+  }
+
+  _BitmapIndexedNode _editAndSet2(Object edit, int i, Object? a, int j, Object? b) {
+    final editable = _ensureEditable(edit);
+    editable.array[i] = a;
+    editable.array[j] = b;
+    return editable;
+  }
+
+  _BitmapIndexedNode? _editAndRemovePair(Object edit, int bit, int i) {
+    if (bitmap == bit) return null;
+    final editable = _ensureEditable(edit);
+    editable.bitmap ^= bit;
+    final len = editable.array.length;
+    for (var j = 2 * (i + 1); j < len; j++) {
+      editable.array[j - 2] = editable.array[j];
+    }
+    editable.array[len - 2] = null;
+    editable.array[len - 1] = null;
+    return editable;
+  }
 
   @override
   (_INode, bool) assoc(int shift, int hash, Object? key, Object? val) {
@@ -81,13 +130,13 @@ class _BitmapIndexedNode implements _INode {
         final node = valOrNode as _INode;
         final (newNode, added) = node.assoc(shift + _bits, hash, key, val);
         if (identical(newNode, node)) return (this, false);
-        return (_BitmapIndexedNode(bitmap, _cloneAndSet(array, 2 * idx + 1, newNode)), added);
+        return (_BitmapIndexedNode(null, bitmap, _cloneAndSet(array, 2 * idx + 1, newNode)), added);
       }
 
       if (_equiv(key, keyOrNull)) {
         // Same key — update value
         if (identical(val, valOrNode)) return (this, false);
-        return (_BitmapIndexedNode(bitmap, _cloneAndSet(array, 2 * idx + 1, val)), false);
+        return (_BitmapIndexedNode(null, bitmap, _cloneAndSet(array, 2 * idx + 1, val)), false);
       }
 
       // Hash collision at this level — create sub-node
@@ -95,7 +144,7 @@ class _BitmapIndexedNode implements _INode {
       final newArray = List<Object?>.of(array);
       newArray[2 * idx] = null;
       newArray[2 * idx + 1] = subNode;
-      return (_BitmapIndexedNode(bitmap, newArray), true);
+      return (_BitmapIndexedNode(null, bitmap, newArray), true);
     }
 
     // New entry
@@ -119,7 +168,7 @@ class _BitmapIndexedNode implements _INode {
           j += 2;
         }
       }
-      return (_ArrayNode(n + 1, nodes), true);
+      return (_ArrayNode(null, n + 1, nodes), true);
     }
 
     // Insert into bitmap node
@@ -134,7 +183,88 @@ class _BitmapIndexedNode implements _INode {
     for (var i = 2 * idx; i < 2 * n; i++) {
       newArray[i + 2] = array[i];
     }
-    return (_BitmapIndexedNode(bitmap | bit, newArray), true);
+    return (_BitmapIndexedNode(null, bitmap | bit, newArray), true);
+  }
+
+  @override
+  _INode tAssoc(Object edit, int shift, int hash, Object? key, Object? val, _Box addedLeaf) {
+    final bit = _bitpos(hash, shift);
+    final idx = _index(bit);
+
+    if ((bitmap & bit) != 0) {
+      final keyOrNull = array[2 * idx];
+      final valOrNode = array[2 * idx + 1];
+
+      if (keyOrNull == null) {
+        final node = valOrNode as _INode;
+        final newNode = node.tAssoc(edit, shift + _bits, hash, key, val, addedLeaf);
+        if (identical(newNode, node)) return this;
+        return _editAndSet(edit, 2 * idx + 1, newNode);
+      }
+
+      if (_equiv(key, keyOrNull)) {
+        if (identical(val, valOrNode)) return this;
+        return _editAndSet(edit, 2 * idx + 1, val);
+      }
+
+      addedLeaf.val = addedLeaf;
+      return _editAndSet2(edit, 2 * idx, null, 2 * idx + 1,
+          _createNode(shift + _bits, keyOrNull, valOrNode, hash, key, val));
+    }
+
+    // New entry
+    final n = _bitCount(bitmap);
+    if (n * 2 < array.length) {
+      // Room in array — insert in-place
+      addedLeaf.val = addedLeaf;
+      final editable = _ensureEditable(edit);
+      // Shift elements right
+      for (var i = 2 * n - 1; i >= 2 * idx; i--) {
+        editable.array[i + 2] = editable.array[i];
+      }
+      editable.array[2 * idx] = key;
+      editable.array[2 * idx + 1] = val;
+      editable.bitmap |= bit;
+      return editable;
+    }
+
+    if (n >= 16) {
+      // Promote to ArrayNode
+      final nodes = List<_INode?>.filled(_width, null);
+      final jdx = _maskIdx(hash, shift);
+      final leafFlag = _Box();
+      nodes[jdx] = _BitmapIndexedNode.empty.tAssoc(edit, shift + _bits, hash, key, val, leafFlag);
+      var j = 0;
+      for (var i = 0; i < _width; i++) {
+        if (((bitmap >>> i) & 1) != 0) {
+          if (array[j] == null) {
+            nodes[i] = array[j + 1] as _INode;
+          } else {
+            nodes[i] = _BitmapIndexedNode.empty
+                .tAssoc(edit, shift + _bits, array[j].hashCode, array[j], array[j + 1], _Box());
+          }
+          j += 2;
+        }
+      }
+      addedLeaf.val = addedLeaf;
+      return _ArrayNode(edit, n + 1, nodes);
+    }
+
+    // No room — create new larger array
+    final newArray = List<Object?>.filled(2 * (n + 4), null);
+    for (var i = 0; i < 2 * idx; i++) {
+      newArray[i] = array[i];
+    }
+    newArray[2 * idx] = key;
+    newArray[2 * idx + 1] = val;
+    for (var i = 2 * idx; i < 2 * n; i++) {
+      newArray[i + 2] = array[i];
+    }
+    addedLeaf.val = addedLeaf;
+    final editable = _ensureEditable(edit);
+    editable.array = newArray;
+    editable.bitmap |= bit;
+    return editable;
   }
 
   @override
@@ -152,15 +282,41 @@ class _BitmapIndexedNode implements _INode {
       final newNode = node.without(shift + _bits, hash, key);
       if (identical(newNode, node)) return this;
       if (newNode != null) {
-        return _BitmapIndexedNode(bitmap, _cloneAndSet(array, 2 * idx + 1, newNode));
+        return _BitmapIndexedNode(null, bitmap, _cloneAndSet(array, 2 * idx + 1, newNode));
       }
       if (bitmap == bit) return null;
-      return _BitmapIndexedNode(bitmap ^ bit, _removePair(array, idx));
+      return _BitmapIndexedNode(null, bitmap ^ bit, _removePair(array, idx));
     }
 
     if (_equiv(key, keyOrNull)) {
       if (bitmap == bit) return null;
-      return _BitmapIndexedNode(bitmap ^ bit, _removePair(array, idx));
+      return _BitmapIndexedNode(null, bitmap ^ bit, _removePair(array, idx));
+    }
+    return this;
+  }
+
+  @override
+  _INode? tWithout(Object edit, int shift, int hash, Object? key, _Box removedLeaf) {
+    final bit = _bitpos(hash, shift);
+    if ((bitmap & bit) == 0) return this;
+
+    final idx = _index(bit);
+    final keyOrNull = array[2 * idx];
+    final valOrNode = array[2 * idx + 1];
+
+    if (keyOrNull == null) {
+      final node = valOrNode as _INode;
+      final newNode = node.tWithout(edit, shift + _bits, hash, key, removedLeaf);
+      if (identical(newNode, node)) return this;
+      if (newNode != null) return _editAndSet(edit, 2 * idx + 1, newNode);
+      if (bitmap == bit) return null;
+      removedLeaf.val = removedLeaf;
+      return _editAndRemovePair(edit, bit, idx);
+    }
+
+    if (_equiv(key, keyOrNull)) {
+      removedLeaf.val = removedLeaf;
+      return _editAndRemovePair(edit, bit, idx);
     }
     return this;
   }
@@ -216,10 +372,22 @@ class _BitmapIndexedNode implements _INode {
 // ═══════════════════════════════════════════════════════════════════════
 
 class _ArrayNode implements _INode {
+  Object? edit;
   int count;
   final List<_INode?> array; // length 32
 
-  _ArrayNode(this.count, this.array);
+  _ArrayNode(this.edit, this.count, this.array);
+
+  _ArrayNode _ensureEditable(Object edit) {
+    if (identical(this.edit, edit)) return this;
+    return _ArrayNode(edit, count, List<_INode?>.of(array));
+  }
+
+  _ArrayNode _editAndSet(Object edit, int i, _INode? n) {
+    final editable = _ensureEditable(edit);
+    editable.array[i] = n;
+    return editable;
+  }
 
   @override
   (_INode, bool) assoc(int shift, int hash, Object? key, Object? val) {
@@ -229,12 +397,29 @@ class _ArrayNode implements _INode {
     if (node == null) {
       final (newNode, _) =
           _BitmapIndexedNode.empty.assoc(shift + _bits, hash, key, val);
-      return (_ArrayNode(count + 1, _cloneAndSetNode(array, idx, newNode)), true);
+      return (_ArrayNode(null, count + 1, _cloneAndSetNode(array, idx, newNode)), true);
     }
 
     final (newNode, added) = node.assoc(shift + _bits, hash, key, val);
     if (identical(newNode, node)) return (this, false);
-    return (_ArrayNode(count, _cloneAndSetNode(array, idx, newNode)), added);
+    return (_ArrayNode(null, count, _cloneAndSetNode(array, idx, newNode)), added);
+  }
+
+  @override
+  _INode tAssoc(Object edit, int shift, int hash, Object? key, Object? val, _Box addedLeaf) {
+    final idx = _maskIdx(hash, shift);
+    final node = array[idx];
+
+    if (node == null) {
+      final newNode = _BitmapIndexedNode.empty.tAssoc(edit, shift + _bits, hash, key, val, addedLeaf);
+      final editable = _editAndSet(edit, idx, newNode);
+      editable.count++;
+      return editable;
+    }
+
+    final newNode = node.tAssoc(edit, shift + _bits, hash, key, val, addedLeaf);
+    if (identical(newNode, node)) return this;
+    return _editAndSet(edit, idx, newNode);
   }
 
   @override
@@ -247,14 +432,32 @@ class _ArrayNode implements _INode {
     if (identical(newNode, node)) return this;
 
     if (newNode == null) {
-      if (count <= 8) return _pack(idx);
-      return _ArrayNode(count - 1, _cloneAndSetNode(array, idx, null));
+      if (count <= 8) return _pack(null, idx);
+      return _ArrayNode(null, count - 1, _cloneAndSetNode(array, idx, null));
     }
-    return _ArrayNode(count, _cloneAndSetNode(array, idx, newNode));
+    return _ArrayNode(null, count, _cloneAndSetNode(array, idx, newNode));
+  }
+
+  @override
+  _INode? tWithout(Object edit, int shift, int hash, Object? key, _Box removedLeaf) {
+    final idx = _maskIdx(hash, shift);
+    final node = array[idx];
+    if (node == null) return this;
+
+    final newNode = node.tWithout(edit, shift + _bits, hash, key, removedLeaf);
+    if (identical(newNode, node)) return this;
+
+    if (newNode == null) {
+      if (count <= 8) return _pack(edit, idx);
+      final editable = _editAndSet(edit, idx, null);
+      editable.count--;
+      return editable;
+    }
+    return _editAndSet(edit, idx, newNode);
   }
 
   /// Pack back down to a BitmapIndexedNode when shrinking below threshold.
-  _BitmapIndexedNode _pack(int excludeIdx) {
+  _BitmapIndexedNode _pack(Object? edit, int excludeIdx) {
     final newArray = List<Object?>.filled(2 * (count - 1), null);
     var j = 1;
     var bitmap = 0;
@@ -272,7 +475,7 @@ class _ArrayNode implements _INode {
         j += 2;
       }
     }
-    return _BitmapIndexedNode(bitmap, newArray);
+    return _BitmapIndexedNode(edit, bitmap, newArray);
   }
 
   @override
@@ -304,11 +507,12 @@ class _ArrayNode implements _INode {
 // ═══════════════════════════════════════════════════════════════════════
 
 class _HashCollisionNode implements _INode {
+  Object? edit;
   final int hash;
   int count;
   List<Object?> array; // [key0, val0, key1, val1, ...]
 
-  _HashCollisionNode(this.hash, this.count, this.array);
+  _HashCollisionNode(this.edit, this.hash, this.count, this.array);
 
   int _findIndex(Object? key) {
     for (var i = 0; i < 2 * count; i += 2) {
@@ -317,13 +521,28 @@ class _HashCollisionNode implements _INode {
     return -1;
   }
 
+  _HashCollisionNode _ensureEditable(Object edit) {
+    if (identical(this.edit, edit)) return this;
+    final newArray = List<Object?>.filled(2 * (count + 1), null);
+    for (var i = 0; i < 2 * count; i++) {
+      newArray[i] = array[i];
+    }
+    return _HashCollisionNode(edit, hash, count, newArray);
+  }
+
+  _HashCollisionNode _editAndSet(Object edit, int i, Object? val) {
+    final editable = _ensureEditable(edit);
+    editable.array[i] = val;
+    return editable;
+  }
+
   @override
   (_INode, bool) assoc(int shift, int hash, Object? key, Object? val) {
     if (hash == this.hash) {
       final idx = _findIndex(key);
       if (idx != -1) {
         if (identical(array[idx + 1], val)) return (this, false);
-        return (_HashCollisionNode(hash, count, _cloneAndSet(array, idx + 1, val)), false);
+        return (_HashCollisionNode(null, hash, count, _cloneAndSet(array, idx + 1, val)), false);
       }
       // Add new entry
       final newArray = List<Object?>.filled(2 * (count + 1), null);
@@ -332,12 +551,44 @@ class _HashCollisionNode implements _INode {
       }
       newArray[2 * count] = key;
       newArray[2 * count + 1] = val;
-      return (_HashCollisionNode(hash, count + 1, newArray), true);
+      return (_HashCollisionNode(null, hash, count + 1, newArray), true);
     }
     // Different hash — nest in a BitmapIndexedNode
-    final (node, added) = _BitmapIndexedNode(_bitpos(this.hash, shift), <Object?>[null, this])
+    final (node, added) = _BitmapIndexedNode(null, _bitpos(this.hash, shift), <Object?>[null, this])
         .assoc(shift, hash, key, val);
     return (node, added);
+  }
+
+  @override
+  _INode tAssoc(Object edit, int shift, int hash, Object? key, Object? val, _Box addedLeaf) {
+    if (hash == this.hash) {
+      final idx = _findIndex(key);
+      if (idx != -1) {
+        if (identical(array[idx + 1], val)) return this;
+        return _editAndSet(edit, idx + 1, val);
+      }
+      // Add new entry
+      if (array.length > 2 * count) {
+        // Room in array
+        addedLeaf.val = addedLeaf;
+        final editable = _ensureEditable(edit);
+        editable.array[2 * count] = key;
+        editable.array[2 * count + 1] = val;
+        editable.count++;
+        return editable;
+      }
+      final newArray = List<Object?>.filled(array.length + 2, null);
+      for (var i = 0; i < array.length; i++) {
+        newArray[i] = array[i];
+      }
+      newArray[array.length] = key;
+      newArray[array.length + 1] = val;
+      addedLeaf.val = addedLeaf;
+      return _HashCollisionNode(edit, hash, count + 1, newArray);
+    }
+    // Different hash — nest
+    return _BitmapIndexedNode(edit, _bitpos(this.hash, shift), <Object?>[null, this, null, null])
+        .tAssoc(edit, shift, hash, key, val, addedLeaf);
   }
 
   @override
@@ -345,7 +596,22 @@ class _HashCollisionNode implements _INode {
     final idx = _findIndex(key);
     if (idx == -1) return this;
     if (count == 1) return null;
-    return _HashCollisionNode(hash, count - 1, _removePair(array, idx ~/ 2));
+    return _HashCollisionNode(null, hash, count - 1, _removePair(array, idx ~/ 2));
+  }
+
+  @override
+  _INode? tWithout(Object edit, int shift, int hash, Object? key, _Box removedLeaf) {
+    final idx = _findIndex(key);
+    if (idx == -1) return this;
+    removedLeaf.val = removedLeaf;
+    if (count == 1) return null;
+    final editable = _ensureEditable(edit);
+    editable.array[idx] = editable.array[2 * count - 2];
+    editable.array[idx + 1] = editable.array[2 * count - 1];
+    editable.array[2 * count - 2] = null;
+    editable.array[2 * count - 1] = null;
+    editable.count--;
+    return editable;
   }
 
   @override
@@ -546,6 +812,93 @@ class PersistentHashMap {
     buf.write('}');
     return buf.toString();
   }
+
+  // ─── transient ────────────────────────────────────────────────────
+
+  TransientHashMap asTransient() => TransientHashMap._(this);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// TransientHashMap — mutable builder, O(1) amortized assoc/without
+// ═══════════════════════════════════════════════════════════════════════
+
+class TransientHashMap {
+  Object? _edit;
+  _INode? _root;
+  int _count;
+  bool _hasNull;
+  Object? _nullValue;
+  final _Box _leafFlag = _Box();
+
+  TransientHashMap._(PersistentHashMap phm)
+      : _edit = Object(),
+        _root = phm._root,
+        _count = phm._count,
+        _hasNull = phm._hasNull,
+        _nullValue = phm._nullValue;
+
+  void _ensureEditable() {
+    if (_edit == null) {
+      throw StateError('Transient used after persistent! call');
+    }
+  }
+
+  int get length => _count;
+
+  Object? get(Object? key, [Object? notFound]) {
+    _ensureEditable();
+    if (key == null) return _hasNull ? _nullValue : notFound;
+    if (_root == null) return notFound;
+    return _root!.find(0, key.hashCode, key, notFound);
+  }
+
+  bool containsKey(Object? key) {
+    _ensureEditable();
+    if (key == null) return _hasNull;
+    if (_root == null) return false;
+    return _root!.find(0, key.hashCode, key, _notFound) != _notFound;
+  }
+
+  TransientHashMap assoc(Object? key, Object? val) {
+    _ensureEditable();
+    if (key == null) {
+      if (!identical(_nullValue, val)) _nullValue = val;
+      if (!_hasNull) {
+        _count++;
+        _hasNull = true;
+      }
+      return this;
+    }
+    _leafFlag.val = null;
+    final root = _root ?? _BitmapIndexedNode.empty;
+    final newRoot = root.tAssoc(_edit!, 0, key.hashCode, key, val, _leafFlag);
+    if (!identical(newRoot, _root)) _root = newRoot;
+    if (_leafFlag.val != null) _count++;
+    return this;
+  }
+
+  TransientHashMap without(Object? key) {
+    _ensureEditable();
+    if (key == null) {
+      if (!_hasNull) return this;
+      _hasNull = false;
+      _nullValue = null;
+      _count--;
+      return this;
+    }
+    if (_root == null) return this;
+    _leafFlag.val = null;
+    final newRoot = _root!.tWithout(_edit!, 0, key.hashCode, key, _leafFlag);
+    if (!identical(newRoot, _root)) _root = newRoot;
+    if (_leafFlag.val != null) _count--;
+    return this;
+  }
+
+  PersistentHashMap persistent() {
+    _ensureEditable();
+    _edit = null;
+    return PersistentHashMap._(_count, _root, _hasNull, _nullValue);
+  }
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -584,7 +937,7 @@ List<Object?> _removePair(List<Object?> array, int idx) {
 _INode _createNode(int shift, Object? key1, Object? val1, int hash2, Object? key2, Object? val2) {
   final hash1 = key1.hashCode;
   if (hash1 == hash2) {
-    return _HashCollisionNode(hash1, 2, [key1, val1, key2, val2]);
+    return _HashCollisionNode(null, hash1, 2, [key1, val1, key2, val2]);
   }
   final (node1, _) = _BitmapIndexedNode.empty.assoc(shift, hash1, key1, val1);
   final (node2, _) = node1.assoc(shift, hash2, key2, val2);

@@ -7,7 +7,7 @@ import "dart:convert";
 import 'coverage.dart';
 import 'types.dart';
 
-const intBits = 63;             // 53 for dart2js
+const intBits = 63; // 53 for dart2js
 
 /// Sentinel value for nil in globals map (Map<Sym, Object> can't store null).
 final Object _nilSentinel = Object();
@@ -239,7 +239,8 @@ class SourceLoc {
   final String file;
   final int line;
   const SourceLoc(this.file, this.line);
-  @override String toString() => '$file:$line';
+  @override
+  String toString() => '$file:$line';
 }
 
 /// Cons cell
@@ -249,23 +250,20 @@ class Cell {
   SourceLoc? loc;
 
   Cell(this.car, this.cdr, [this.loc]);
-  @override String toString() => "($car . $cdr)";
+  @override
+  String toString() => "($car . $cdr)";
 
   /// Length as a list
   int get length => foldl(0, this, (i, e) => i + 1);
 }
 
-
 /// mapcar((a b c), fn) => (fn(a) fn(b) fn(c))
 Cell? mapcar(Cell? j, fn(x)) {
-  if (j == null)
-    return null;
+  if (j == null) return null;
   var a = fn(j.car);
   var d = j.cdr;
-  if (d is Cell)
-    d = mapcar(d, fn);
-  if (identical(j.car, a) && identical(j.cdr, d))
-    return j;
+  if (d is Cell) d = mapcar(d, fn);
+  if (identical(j.car, a) && identical(j.cdr, d)) return j;
   return Cell(a, d, j.loc);
 }
 
@@ -278,7 +276,6 @@ foldl(x, Cell? j, fn(y, z)) {
   return x;
 }
 
-
 /// Lisp symbol
 class Sym {
   final String name;
@@ -286,17 +283,19 @@ class Sym {
   /// Constructs a symbol that is not interned.
   Sym.internal(this.name);
 
-  @override String toString() => name;
-  @override int get hashCode => name.hashCode; // Key to Speed for Dart
+  @override
+  String toString() => name;
+  @override
+  int get hashCode => name.hashCode; // Key to Speed for Dart
 
   /// The table of interned symbols
   static final Map<String, Sym> table = {};
 
   /// Constructs an interned symbol.
   /// Constructs a [Keyword] if [isKeyword] holds.
-  factory Sym(String name, [bool isKeyword=false]) {
+  factory Sym(String name, [bool isKeyword = false]) {
     var result = table[name];
-    assert(result == null || ! isKeyword);
+    assert(result == null || !isKeyword);
     if (result == null) {
       result = isKeyword ? new Keyword.internal(name) : new Sym.internal(name);
       table[name] = result;
@@ -308,13 +307,11 @@ class Sym {
   bool get isInterned => identical(this, table[name]);
 }
 
-
 /// Expression keyword
 class Keyword extends Sym {
-  Keyword.internal(String name): super.internal(name);
+  Keyword.internal(String name) : super.internal(name);
   factory Keyword(String name) => Sym(name, true) as Keyword;
 }
-
 
 final Sym backQuoteSym = Sym("`");
 final Sym commaAtSym = Sym(",@");
@@ -349,22 +346,21 @@ abstract class Func {
     List frame = List.filled(arity, null);
     int n = fixedArgs;
     int i;
-    for (i = 0; i < n && arg != null; i++) { // Sets the list of fixed args.
+    for (i = 0; i < n && arg != null; i++) {
+      // Sets the list of fixed args.
       frame[i] = arg.car;
       arg = cdrCell(arg);
     }
     if (i != n || (arg != null && !hasRest))
       throw EvalException("arity not matched", this);
-    if (hasRest)
-      frame[n] = arg;
+    if (hasRest) frame[n] = arg;
     return frame;
   }
 
   /// Evaluates each expression in a frame.
   void evalFrame(List frame, Interp interp, Cell? env) {
     int n = fixedArgs;
-    for (int i = 0; i < n; i++)
-      frame[i] = interp.eval(frame[i], env);
+    for (int i = 0; i < n; i++) frame[i] = interp.eval(frame[i], env);
     if (hasRest && frame[n] is Cell) {
       Cell? z;
       Cell? y;
@@ -382,32 +378,29 @@ abstract class Func {
   }
 }
 
-
 /// Common base class of functions which are defined with Lisp expressions
 abstract class DefinedFunc extends Func {
   /// Lisp list as the function body
   final Cell body;
 
-  DefinedFunc(int carity, this.body): super(carity);
+  DefinedFunc(int carity, this.body) : super(carity);
 }
-
 
 /// Common function type which represents any factory method of DefinedFunc
 typedef DefinedFunc FuncFactory(int cariy, Cell? body, Cell? env);
 
-
 /// Compiled macro expression
 class Macro extends DefinedFunc {
-  Macro(int carity, Cell body): super(carity, body);
-  @override String toString() => "#<macro:$carity:${str(body)}>";
+  Macro(int carity, Cell body) : super(carity, body);
+  @override
+  String toString() => "#<macro:$carity:${str(body)}>";
 
   /// Expands the macro with a list of actual arguments.
   expandWith(Interp interp, Cell? arg) {
     List frame = makeFrame(arg);
     Cell? env = Cell(frame, null);
     var x = null;
-    for (Cell? j = body; j != null; j = cdrCell(j))
-      x = interp.eval(j.car, env);
+    for (Cell? j = body; j != null; j = cdrCell(j)) x = interp.eval(j.car, env);
     return x;
   }
 
@@ -417,11 +410,11 @@ class Macro extends DefinedFunc {
   }
 }
 
-
 /// Compiled lambda expression (Within another function)
 class Lambda extends DefinedFunc {
-  Lambda(int carity, Cell body): super(carity, body);
-  @override String toString() => "#<lambda:$carity:${str(body)}>";
+  Lambda(int carity, Cell body) : super(carity, body);
+  @override
+  String toString() => "#<lambda:$carity:${str(body)}>";
 
   static DefinedFunc make(int carity, Cell? body, Cell? env) {
     assert(env == null);
@@ -429,27 +422,26 @@ class Lambda extends DefinedFunc {
   }
 }
 
-
 /// Compiled lambda expresssion (Closure with environment)
 class Closure extends DefinedFunc {
   /// The environment of the closure
   final Cell? env;
 
-  Closure(int carity, Cell body, this.env): super(carity, body);
-  Closure.from(Lambda x, Cell? env): this(x.carity, x.body, env);
-  @override String toString() => "#<closure:$carity:${str(env)}:${str(body)}>";
+  Closure(int carity, Cell body, this.env) : super(carity, body);
+  Closure.from(Lambda x, Cell? env) : this(x.carity, x.body, env);
+  @override
+  String toString() => "#<closure:$carity:${str(env)}:${str(body)}>";
 
   /// Makes an environment to evaluate the body from a list of actual args.
   Cell makeEnv(Interp interp, Cell? arg, Cell? interpEnv) {
     List frame = makeFrame(arg);
     evalFrame(frame, interp, interpEnv);
-    return Cell(frame, env);    // Prepends the frame to the closure's env.
+    return Cell(frame, env); // Prepends the frame to the closure's env.
   }
 
   static DefinedFunc make(int carity, Cell? body, Cell? env) =>
-    Closure(carity, body!, env);
+      Closure(carity, body!, env);
 }
-
 
 /// Function type which represents any built-in function body
 typedef BuiltInFuncBody(List frame);
@@ -459,8 +451,9 @@ class BuiltInFunc extends Func {
   final String name;
   final BuiltInFuncBody body;
 
-  BuiltInFunc(this.name, int carity, this.body): super(carity);
-  @override String toString() => "#<$name:$carity>";
+  BuiltInFunc(this.name, int carity, this.body) : super(carity);
+  @override
+  String toString() => "#<$name:$carity>";
 
   /// Invokes the built-in function with a list of actual arguments.
   evalWith(Interp interp, Cell? arg, Cell? interpEnv) {
@@ -478,7 +471,6 @@ class BuiltInFunc extends Func {
   }
 }
 
-
 /// Bound variable in a compiled lambda/macro expression
 class Arg {
   final int level;
@@ -486,51 +478,47 @@ class Arg {
   final Sym symbol;
 
   Arg(this.level, this.offset, this.symbol);
-  @override String toString() => "#$level:$offset:$symbol";
+  @override
+  String toString() => "#$level:$offset:$symbol";
 
   /// Sets a value [x] to the location corresponding to the variable in [env].
   void setValue(x, Cell? env) {
-    for (int i = 0; i < level; i++)
-      env = env!.cdr;
+    for (int i = 0; i < level; i++) env = env!.cdr;
     env!.car[offset] = x;
   }
 
   /// Gets a value from the location corresponding to the variable in [env].
   getValue(Cell? env) {
-    for (int i = 0; i < level; i++)
-      env = env!.cdr;
+    for (int i = 0; i < level; i++) env = env!.cdr;
     return env!.car[offset];
   }
 }
-
 
 /// Exception in evaluation
 class EvalException implements Exception {
   final String message;
   final List<String> trace = [];
 
-  EvalException(String msg, Object x, [bool quoteString=true])
+  EvalException(String msg, Object x, [bool quoteString = true])
     : message = msg + ": " + str(x, quoteString);
 
-  @override String toString() {
+  @override
+  String toString() {
     var s = "EvalException: $message";
-    for (String line in trace)
-      s += "\n\t$line";
+    for (String line in trace) s += "\n\t$line";
     return s;
   }
 }
 
-
 /// Exception which indicates an absence of a variable
 class NotVariableException extends EvalException {
-  NotVariableException(x): super("variable expected", x);
+  NotVariableException(x) : super("variable expected", x);
 }
 
 /// Exception thrown by user (throw expr) — preserves original value for catch.
 class UserThrowException extends EvalException {
   final Object? thrownValue;
-  UserThrowException(this.thrownValue)
-    : super("throw", thrownValue ?? "nil");
+  UserThrowException(this.thrownValue) : super("throw", thrownValue ?? "nil");
 }
 
 //----------------------------------------------------------------------
@@ -552,16 +540,25 @@ class Interp {
     def("eq", 2, (List a) => identical(a[0], a[1]) ? true : null);
 
     def("list", -1, (List a) => a[0]);
-    def("rplaca", 2, (List a) { a[0].car = a[1]; return a[1]; });
-    def("rplacd", 2, (List a) { a[0].cdr = a[1]; return a[1]; });
+    def("rplaca", 2, (List a) {
+      a[0].car = a[1];
+      return a[1];
+    });
+    def("rplacd", 2, (List a) {
+      a[0].cdr = a[1];
+      return a[1];
+    });
     def("length", 1, (List a) => (a[0] == null) ? 0 : a[0].length);
     def("stringp", 1, (List a) => (a[0] is String) ? true : null);
     def("numberp", 1, (List a) => isNumber(a[0]) ? true : null);
     def("eql", 2, (List a) {
       var x = a[0];
       var y = a[1];
-      return (x == y) ? true :
-        (isNumber(x) && isNumber(y) && compare(x, y) == 0) ? true : null;
+      return (x == y)
+          ? true
+          : (isNumber(x) && isNumber(y) && compare(x, y) == 0)
+          ? true
+          : null;
     });
     def("<", 2, (List a) => (compare(a[0], a[1]) < 0) ? true : null);
     def("%", 2, (List a) => remainder(a[0], a[1]));
@@ -579,20 +576,35 @@ class Interp {
       Cell? y = a[1];
       return (y == null) ? -x : foldl(x, y, (i, j) => subtract(i, j));
     });
-    def("/", -3, (List a) =>
-        foldl(divide(a[0], a[1]), a[2] as Cell?, (i, j) => divide(i, j)));
+    def(
+      "/",
+      -3,
+      (List a) =>
+          foldl(divide(a[0], a[1]), a[2] as Cell?, (i, j) => divide(i, j)),
+    );
 
     def("truncate", -2, (List a) {
       var x = a[0];
       Cell? y = a[1];
-      return (y == null) ? quotient(x, 1) :
-        (y.cdr == null) ? quotient(x, y.car) :
-        throw "one or two arguments expected";
+      return (y == null)
+          ? quotient(x, 1)
+          : (y.cdr == null)
+          ? quotient(x, y.car)
+          : throw "one or two arguments expected";
     });
 
-    def("prin1", 1, (List a) { cout.write(str(a[0], true)); return a[0]; });
-    def("princ", 1, (List a) { cout.write(str(a[0], false)); return a[0]; });
-    def("terpri", 0, (List a) { cout.writeln(); return true; });
+    def("prin1", 1, (List a) {
+      cout.write(str(a[0], true));
+      return a[0];
+    });
+    def("princ", 1, (List a) {
+      cout.write(str(a[0], false));
+      return a[0];
+    });
+    def("terpri", 0, (List a) {
+      cout.writeln();
+      return true;
+    });
 
     // (gensym) → G__1__auto, (gensym "coll") → coll__2__auto
     // Returns uninterned Sym.internal — unique by object identity.
@@ -606,7 +618,9 @@ class Interp {
       globals[gensymCounterSym] = i + 1;
       // Variadic: a[0] is the Cell list of all args, not a direct value.
       Cell? args = a[0] as Cell?;
-      final prefix = (args != null && args.car is String) ? args.car as String : "G";
+      final prefix = (args != null && args.car is String)
+          ? args.car as String
+          : "G";
       return Sym.internal("${prefix}__${i}__auto");
     });
 
@@ -616,9 +630,15 @@ class Interp {
 
     def("apply", 2, (List a) => eval(Cell(a[0], mapcar(a[1], qqQuote)), null));
 
-    def("dump", 0, (List a) => globals.keys.fold<Object?>(null, (x, y) => Cell(y, x)));
-    globals[Sym("*version*")] =
-      Cell(2.000, Cell("Dart", Cell("Nukata Lisp", null)));
+    def(
+      "dump",
+      0,
+      (List a) => globals.keys.fold<Object?>(null, (x, y) => Cell(y, x)),
+    );
+    globals[Sym("*version*")] = Cell(
+      2.000,
+      Cell("Dart", Cell("Nukata Lisp", null)),
+    );
     // named after Tōkai-dō Mikawa-koku Nukata-gun (東海道 三河国 額田郡)
 
     // Clojure-style literal bindings
@@ -643,8 +663,7 @@ class Interp {
           return x.getValue(env);
         } else if (x is Sym) {
           // Keywords (symbols starting with ':') are self-evaluating.
-          if (x.name.startsWith(':'))
-            return x;
+          if (x.name.startsWith(':')) return x;
           if (globals.containsKey(x)) {
             final v = globals[x];
             return identical(v, _nilSentinel) ? null : v;
@@ -656,8 +675,7 @@ class Interp {
           Cell? arg = cdrCell(x);
           if (fn is Keyword) {
             if (fn == quoteSym) {
-              if (arg != null && arg.cdr == null)
-                return arg.car;
+              if (arg != null && arg.cdr == null) return arg.car;
               throw EvalException("bad quote", x);
             } else if (fn == prognSym) {
               x = _evalProgN(arg, env);
@@ -668,8 +686,7 @@ class Interp {
             } else if (fn == lambdaSym) {
               return _compile(arg, env, Closure.make);
             } else if (fn == macroSym) {
-              if (env != null)
-                throw EvalException("nested macro", x);
+              if (env != null) throw EvalException("nested macro", x);
               return _compile(arg, null, Macro.make);
             } else if (fn == quasiquoteSym) {
               if (arg != null && arg.cdr == null)
@@ -699,12 +716,12 @@ class Interp {
             } else {
               throw EvalException("bad keyword", fn);
             }
-          } else {      // Application of a function
+          } else {
+            // Application of a function
             // Expands fn = eval(fn, env) here on Sym for speed.
             if (fn is Sym) {
               fn = globals[fn];
-              if (fn == null)
-                throw EvalException("undefined", x.car);
+              if (fn == null) throw EvalException("undefined", x.car);
             } else {
               fn = eval(fn, env);
             }
@@ -732,7 +749,8 @@ class Interp {
               Cell? rest = cdrCell(arg);
               var defaultVal = (rest != null) ? eval(rest.car, env) : null;
               if (mapVal is DjHashMap) return mapVal.get(fn, defaultVal);
-              if (mapVal is DjHashSet) return mapVal.contains(fn) ? fn : defaultVal;
+              if (mapVal is DjHashSet)
+                return mapVal.contains(fn) ? fn : defaultVal;
               return defaultVal;
             } else if (fn is DjHashMap) {
               var key = eval(arg!.car, env);
@@ -757,11 +775,11 @@ class Interp {
           return DjVector(items);
         } else if (x is DjHashMap) {
           // Evaluate each key and value
-          Map<Object?, Object?> entries = {};
+          Map<Object, Object?> entries = {};
           for (var e in x.entries) {
             var k = eval(e.key, env);
             var v = eval(e.value, env);
-            entries[k] = v;
+            entries[k as Object] = v;
           }
           return DjHashMap(entries);
         } else if (x is DjHashSet) {
@@ -772,25 +790,23 @@ class Interp {
           }
           return DjHashSet(items);
         } else {
-          return x;             // numbers, strings, null, DjKeyword etc.
+          return x; // numbers, strings, null, DjKeyword etc.
         }
       }
     } on EvalException catch (ex) {
-      if (ex.trace.length < 10)
-        ex.trace.add(str(x));
+      if (ex.trace.length < 10) ex.trace.add(str(x));
       throw ex;
     }
   }
 
   /// (progn E1 E2.. En) => Evaluates E1, E2, .. except for En and returns it.
   _evalProgN(Cell? j, Cell? env) {
-    if (j == null)
-      return null;
+    if (j == null) return null;
     for (;;) {
       var x = j!.car;
       j = cdrCell(j!);
       if (j == null)
-        return x;       // The tail expression will be evaluated at the caller.
+        return x; // The tail expression will be evaluated at the caller.
       eval(x, env);
     }
   }
@@ -824,7 +840,7 @@ class Interp {
         throw EvalException("cond test expected", clause);
       }
     }
-    return null;                // No clause holds.
+    return null; // No clause holds.
   }
 
   /// (setq V1 E1 ..) => Evaluates Ei and assigns it to Vi; returns the last.
@@ -833,15 +849,14 @@ class Interp {
     for (; j != null; j = cdrCell(j!)) {
       var lval = j!.car;
       j = cdrCell(j!);
-      if (j == null)
-        throw EvalException("right value expected", lval);
+      if (j == null) throw EvalException("right value expected", lval);
       result = eval(j.car, env);
       if (lval is Arg)
         lval.setValue(result, env);
       else if (lval is Sym && lval is! Keyword)
         globals[lval] = result;
-      else if (lval is Keyword)
-        {} // Skip — special form takes precedence over prelude macro
+      else if (lval is Keyword) {
+      } // Skip — special form takes precedence over prelude macro
       else
         throw NotVariableException(lval);
     }
@@ -850,8 +865,7 @@ class Interp {
 
   /// Compiles a Lisp list (macro ...) or (lambda ...).
   DefinedFunc _compile(Cell? arg, Cell? env, FuncFactory make) {
-    if (arg == null)
-      throw EvalException("arglist and body expected", "null");
+    if (arg == null) throw EvalException("arglist and body expected", "null");
     Map<Sym, Arg> table = {};
     bool hasRest = _makeArgTable(arg.car, table);
     int arity = table.length;
@@ -866,8 +880,12 @@ class Interp {
   _expandMacros(j, int count) {
     if (count > 0 && j is Cell) {
       var k = j.car;
-      if (k == quoteSym || k == lambdaSym || k == macroSym ||
-          k == fnSym || k == letSym || k == loopSym) {
+      if (k == quoteSym ||
+          k == lambdaSym ||
+          k == macroSym ||
+          k == fnSym ||
+          k == letSym ||
+          k == loopSym) {
         return j;
       } else if (k == quasiquoteSym) {
         Cell? d = cdrCell(j);
@@ -877,8 +895,7 @@ class Interp {
         }
         throw EvalException("bad quasiquote", j);
       } else {
-        if (k is Sym)
-          k = globals[k];       // null if k does not have a value
+        if (k is Sym) k = globals[k]; // null if k does not have a value
         if (k is Macro) {
           Cell? d = cdrCell(j);
           var z = k.expandWith(this, d);
@@ -994,7 +1011,10 @@ class Interp {
     if (bindings is DjVector) {
       // Clojure-style: (let [x 1 y (+ x 1)] body)
       if (bindings.length % 2 != 0) {
-        throw EvalException("let requires even number of binding forms", bindings);
+        throw EvalException(
+          "let requires even number of binding forms",
+          bindings,
+        );
       }
       return _evalLetVec(bindings, cdrCell(arg), env);
     } else if (bindings is Cell) {
@@ -1093,7 +1113,10 @@ class Interp {
     if (arg.car is DjVector) {
       DjVector bindVec = arg.car as DjVector;
       if (bindVec.length % 2 != 0) {
-        throw EvalException("loop requires even number of binding forms", bindVec);
+        throw EvalException(
+          "loop requires even number of binding forms",
+          bindVec,
+        );
       }
       for (int i = 0; i < bindVec.length; i += 2) {
         syms.add(bindVec[i] as Sym);
@@ -1139,7 +1162,8 @@ class Interp {
           if (signal.args.length != pairCount) {
             throw EvalException(
               "recur arity mismatch: expected $pairCount, got ${signal.args.length}",
-              signal.args);
+              signal.args,
+            );
           }
           for (int i = 0; i < pairCount; i++) {
             globals[syms[i]] = signal.args[i] ?? _nilSentinel;
@@ -1198,24 +1222,39 @@ class Interp {
     }
     // Parse (catch e handler-body...)
     Cell? catchArgs = cdrCell(catchClause);
-    if (catchArgs == null) throw EvalException("catch requires a binding", catchClause);
+    if (catchArgs == null)
+      throw EvalException("catch requires a binding", catchClause);
     final errSym = catchArgs.car;
-    if (errSym is! Sym) throw EvalException("catch binding must be a symbol", errSym);
+    if (errSym is! Sym)
+      throw EvalException("catch binding must be a symbol", errSym);
     final handlerBody = cdrCell(catchArgs);
     try {
       final result = eval(_evalProgN(bodyForms, env), env);
       if (arg.loc != null) {
-        DnjCoverage.hitBranch(arg.loc!.file, arg.loc!.line, 0, false); // no exception
+        DnjCoverage.hitBranch(
+          arg.loc!.file,
+          arg.loc!.line,
+          0,
+          false,
+        ); // no exception
       }
       return result;
     } on EvalException catch (ex) {
       if (arg.loc != null) {
-        DnjCoverage.hitBranch(arg.loc!.file, arg.loc!.line, 0, true); // exception caught
+        DnjCoverage.hitBranch(
+          arg.loc!.file,
+          arg.loc!.line,
+          0,
+          true,
+        ); // exception caught
       }
       // For user throw: bind original value. For system errors: bind message string.
       final errorVal = (ex is UserThrowException) ? ex.thrownValue : ex.message;
       // Build ((fn [e] handler-body...) error-val) to get proper Arg binding
-      final fnForm = Cell(fnSym, Cell(DjVector([errSym]), Cell(Cell(doSym, handlerBody), null)));
+      final fnForm = Cell(
+        fnSym,
+        Cell(DjVector([errSym]), Cell(Cell(doSym, handlerBody), null)),
+      );
       final application = Cell(fnForm, Cell(qqQuote(errorVal), null));
       return eval(application, env);
     }
@@ -1229,24 +1268,24 @@ bool _makeArgTable(arg, Map<Sym, Arg> table) {
   if (arg == null) {
     return false;
   } else if (arg is Cell) {
-    int offset = 0;             // offset value within the call-frame
+    int offset = 0; // offset value within the call-frame
     bool hasRest = false;
     for (; arg != null; arg = cdrCell(arg)) {
       var j = arg.car;
-      if (hasRest)
-        throw EvalException("2nd rest", j);
-      if (j == restSym) {       // &rest var
+      if (hasRest) throw EvalException("2nd rest", j);
+      if (j == restSym) {
+        // &rest var
         arg = cdrCell(arg);
-        if (arg == null)
-          throw NotVariableException(arg);
+        if (arg == null) throw NotVariableException(arg);
         j = arg.car;
-        if (j == restSym)
-          throw NotVariableException(j);
+        if (j == restSym) throw NotVariableException(j);
         hasRest = true;
       }
-      Sym sym =
-        (j is Sym) ? j :
-        (j is Arg) ? j.symbol : throw NotVariableException(j);
+      Sym sym = (j is Sym)
+          ? j
+          : (j is Arg)
+          ? j.symbol
+          : throw NotVariableException(j);
       if (table.containsKey(sym))
         throw EvalException("duplicated argument name", sym);
       table[sym] = Arg(0, offset, sym);
@@ -1287,11 +1326,11 @@ _scanForArgs(j, Map<Sym, Arg> table) {
   } else if (j is DjHashMap) {
     // Recurse into map keys and values
     bool changed = false;
-    Map<Object?, Object?> entries = {};
+    Map<Object, Object?> entries = {};
     for (var e in j.entries) {
       var k = _scanForArgs(e.key, table);
       var v = _scanForArgs(e.value, table);
-      entries[k] = v;
+      entries[k as Object] = v;
       if (!identical(k, e.key) || !identical(v, e.value)) changed = true;
     }
     return changed ? DjHashMap(entries) : j;
@@ -1318,10 +1357,10 @@ _scanForQQ(j, Map<Sym, Arg> table, int level) {
     if (k == quasiquoteSym) {
       return Cell(k, _scanForQQ(j.cdr, table, level + 1));
     } else if (k == unquoteSym || k == unquoteSplicingSym) {
-      var d = (level == 0) ? _scanForArgs(j.cdr, table) :
-                             _scanForQQ(j.cdr, table, level - 1);
-      if (identical(d, j.cdr))
-        return j;
+      var d = (level == 0)
+          ? _scanForArgs(j.cdr, table)
+          : _scanForQQ(j.cdr, table, level - 1);
+      if (identical(d, j.cdr)) return j;
       return Cell(k, d);
     } else {
       return mapcar(j, (x) => _scanForQQ(x, table, level));
@@ -1357,22 +1396,21 @@ Cell? cdrCell(Cell x) {
 
 /// Expands [x] of any quasi-quotation `x into the equivalent S-expression.
 qqExpand(x) {
-  return _qqExpand0(x, 0);      // Begins with the nesting level 0.
+  return _qqExpand0(x, 0); // Begins with the nesting level 0.
 }
 
 final Sym vecSym = Sym("vec");
 
 _qqExpand0(x, int level) {
   if (x is Cell) {
-    if (x.car == unquoteSym) {  // ,a
-      if (level == 0)
-        return x.cdr.car;       // ,a => a
+    if (x.car == unquoteSym) {
+      // ,a
+      if (level == 0) return x.cdr.car; // ,a => a
     }
     Cell t = _qqExpand1(x, level);
     if (t.car is Cell && t.cdr == null) {
       Cell k = t.car;
-      if (k.car == listSym || k.car == consSym)
-        return k;
+      if (k.car == listSym || k.car == consSym) return k;
     }
     return Cell(appendSym, t);
   } else if (x is DjVector) {
@@ -1384,7 +1422,8 @@ _qqExpand0(x, int level) {
     bool hasUnquote = false;
     for (int i = 0; i < x.length; i++) {
       var elem = x[i];
-      if (elem is Cell && (elem.car == unquoteSym || elem.car == unquoteSplicingSym)) {
+      if (elem is Cell &&
+          (elem.car == unquoteSym || elem.car == unquoteSplicingSym)) {
         hasUnquote = true;
         break;
       }
@@ -1422,9 +1461,14 @@ _qqExpand0(x, int level) {
 /// Handles Donjure types (DjVector, DjHashMap, etc.) that would otherwise
 /// be re-evaluated by eval (which processes their elements).
 qqQuote(x) =>
-  (x is Sym || x is Cell || x is DjVector || x is DjHashMap ||
-   x is DjHashSet || x is DjAtom)
-    ? Cell(quoteSym, Cell(x, null)) : x;
+    (x is Sym ||
+        x is Cell ||
+        x is DjVector ||
+        x is DjHashMap ||
+        x is DjHashSet ||
+        x is DjAtom)
+    ? Cell(quoteSym, Cell(x, null))
+    : x;
 
 // Expands [x] of `x so that the result can be used as an argument of append.
 // Example 1: (,a b) => h=(list a) t=((list 'b)) => ((list a 'b))
@@ -1432,11 +1476,12 @@ qqQuote(x) =>
 //                              => ((cons a (cons 2 3)))
 Cell _qqExpand1(x, int level) {
   if (x is Cell) {
-    if (x.car == unquoteSym) {  // ,a
-      if (level == 0)
-        return x.cdr;           // ,a => (a)
+    if (x.car == unquoteSym) {
+      // ,a
+      if (level == 0) return x.cdr; // ,a => (a)
       level--;
-    } else if (x.car == quasiquoteSym) { // `a
+    } else if (x.car == quasiquoteSym) {
+      // `a
       level++;
     }
     var h = _qqExpand2(x.car, level);
@@ -1465,27 +1510,27 @@ Cell _qqExpand1(x, int level) {
 }
 
 // (1 2), (3 4) => (1 2 3 4)
-_qqConcat(x, Object y) =>
-  (x is! Cell) ? y : Cell(x.car, _qqConcat(x.cdr, y));
+_qqConcat(x, Object y) => (x is! Cell) ? y : Cell(x.car, _qqConcat(x.cdr, y));
 
 // (1 2 3), "a" => (cons 1 (cons 2 (cons 3 "a")))
-_qqConsCons(x, Object y) =>
-  (x is! Cell) ? y :
-  Cell(consSym, Cell(x.car, Cell(_qqConsCons(x.cdr, y), null)));
+_qqConsCons(x, Object y) => (x is! Cell)
+    ? y
+    : Cell(consSym, Cell(x.car, Cell(_qqConsCons(x.cdr, y), null)));
 
 // Expands [y] = x.car of `x so that result can be used as an arg of append.
 // Example: ,a => (list a); ,@(foo 1 2) => (foo 1 2); b => (list 'b)
 _qqExpand2(y, int level) {
   if (y is Cell) {
-    if (y.car == unquoteSym) {  // ,a
-      if (level == 0)
-        return Cell(listSym, y.cdr); // ,a => (list a)
+    if (y.car == unquoteSym) {
+      // ,a
+      if (level == 0) return Cell(listSym, y.cdr); // ,a => (list a)
       level--;
-    } else if (y.car == unquoteSplicingSym) { // ,@a
-      if (level == 0)
-        return y.cdr.car;       // ,@a => a
+    } else if (y.car == unquoteSplicingSym) {
+      // ,@a
+      if (level == 0) return y.cdr.car; // ,@a => a
       level--;
-    } else if (y.car == quasiquoteSym) { // `a
+    } else if (y.car == quasiquoteSym) {
+      // `a
       level++;
     }
   }
@@ -1513,26 +1558,38 @@ class Reader {
     } on FormatException catch (ex) {
       _erred = true;
       String line;
-      try { line = _rf.current; } catch (_) { line = '<EOF>'; }
-      throw EvalException("syntax error",
-          "${ex.message} -- $_lineNo: $line", false);
+      try {
+        line = _rf.current;
+      } catch (_) {
+        line = '<EOF>';
+      }
+      throw EvalException(
+        "syntax error",
+        "${ex.message} -- $_lineNo: $line",
+        false,
+      );
     }
   }
 
   Future<Object?> _parseExpression() async {
-    if (_token == leftParenSym) { // (a b c)
+    if (_token == leftParenSym) {
+      // (a b c)
       await _readToken();
       return await _parseListBody();
-    } else if (_token == singleQuoteSym) { // 'a => (quote a)
+    } else if (_token == singleQuoteSym) {
+      // 'a => (quote a)
       await _readToken();
       return Cell(quoteSym, Cell(await _parseExpression(), null));
-    } else if (_token == backQuoteSym) { // `a => (quasiquote a)
+    } else if (_token == backQuoteSym) {
+      // `a => (quasiquote a)
       await _readToken();
       return Cell(quasiquoteSym, Cell(await _parseExpression(), null));
-    } else if (_token == commaSym) { // ,a => (unquote a)
+    } else if (_token == commaSym) {
+      // ,a => (unquote a)
       await _readToken();
       return Cell(unquoteSym, Cell(await _parseExpression(), null));
-    } else if (_token == commaAtSym) { // ,@a => (unquote-splicing a)
+    } else if (_token == commaAtSym) {
+      // ,@a => (unquote-splicing a)
       await _readToken();
       return Cell(unquoteSplicingSym, Cell(await _parseExpression(), null));
     } else if (_token == dotSym || _token == rightParenSym) {
@@ -1551,7 +1608,8 @@ class Reader {
       var e1 = await _parseExpression();
       await _readToken();
       var e2;
-      if (_token == dotSym) {   // (a . b)
+      if (_token == dotSym) {
+        // (a . b)
         await _readToken();
         e2 = await _parseExpression();
         await _readToken();
@@ -1566,25 +1624,26 @@ class Reader {
 
   /// Reads the next token and sets it to [_token].
   Future _readToken() async {
-    while (! _tokens.moveNext() || _erred) { // line ends or erred last time
+    while (!_tokens.moveNext() || _erred) {
+      // line ends or erred last time
       _erred = false;
       _lineNo++;
-      if (! await _rf.moveNext()) {
+      if (!await _rf.moveNext()) {
         _token = #EOF;
         return;
       }
-      _tokens = _tokenPat.allMatches(_rf.current)
-        .map((Match m) => m[1])
-        .where((s) => s != null)
-        .cast<String>()
-        .iterator;
+      _tokens = _tokenPat
+          .allMatches(_rf.current)
+          .map((Match m) => m[1])
+          .where((s) => s != null)
+          .cast<String>()
+          .iterator;
     }
     _token = _tokens.current;
     if (_token[0] == '"') {
       String s = _token;
       int n = s.length - 1;
-      if (n < 1 || s[n] != '"')
-        throw FormatException("bad string: '$s'");
+      if (n < 1 || s[n] != '"') throw FormatException("bad string: '$s'");
       s = s.substring(1, n);
       s = s.replaceAllMapped(_escapePat, (Match m) {
         String key = m[1]!;
@@ -1610,8 +1669,9 @@ class Reader {
   }
 
   /// Regular expression to split a line into Lisp tokens
-  static final _tokenPat =
-    RegExp('\\s+|;.*\$|("(\\\\.?|.)*?"|,@?|[^()\'`~"; \t]+|.)');
+  static final _tokenPat = RegExp(
+    '\\s+|;.*\$|("(\\\\.?|.)*?"|,@?|[^()\'`~"; \t]+|.)',
+  );
 
   /// Regular expression to take an escape sequence out of a string
   static final _escapePat = RegExp(r'\\(.)');
@@ -1620,7 +1680,12 @@ class Reader {
   static final Map<String, String> _escapes = <String, String>{
     "\\": "\\",
     '"': '"',
-    "n": "\n", "r": "\r", "f": "\f", "b": "\b", "t": "\t", "v": "\v"
+    "n": "\n",
+    "r": "\r",
+    "f": "\f",
+    "b": "\b",
+    "t": "\t",
+    "v": "\v",
   };
 }
 
@@ -1628,11 +1693,14 @@ class Reader {
 
 /// Mapping from a quote symbol to its string representation
 final Map<Sym, String> _quotes = <Sym, String>{
-  quoteSym: "'", quasiquoteSym: "`", unquoteSym: ",", unquoteSplicingSym: ",@"
+  quoteSym: "'",
+  quasiquoteSym: "`",
+  unquoteSym: ",",
+  unquoteSplicingSym: ",@",
 };
 
 /// Makes a string representation of a Lisp expression
-String str(x, [bool quoteString=true, int? count, Set<Cell>? printed]) {
+String str(x, [bool quoteString = true, int? count, Set<Cell>? printed]) {
   if (x == null) {
     return "nil";
   } else if (x == true) {
@@ -1644,20 +1712,37 @@ String str(x, [bool quoteString=true, int? count, Set<Cell>? printed]) {
     }
     return "(" + _strListBody(x, count, printed) + ")";
   } else if (x is String) {
-    if (! quoteString)
-      return x;
+    if (!quoteString) return x;
     var bf = StringBuffer('"');
     for (int ch in x.runes)
       switch (ch) {
-        case 0x08: bf.write(r"\b"); break;
-        case 0x09: bf.write(r"\t"); break;
-        case 0x0A: bf.write(r"\n"); break;
-        case 0x0B: bf.write(r"\v"); break;
-        case 0x0C: bf.write(r"\f"); break;
-        case 0x0D: bf.write(r"\r"); break;
-        case 0x22: bf.write(r'\"'); break;
-        case 0x5C: bf.write(r"\\"); break;
-        default: bf.writeCharCode(ch); break;
+        case 0x08:
+          bf.write(r"\b");
+          break;
+        case 0x09:
+          bf.write(r"\t");
+          break;
+        case 0x0A:
+          bf.write(r"\n");
+          break;
+        case 0x0B:
+          bf.write(r"\v");
+          break;
+        case 0x0C:
+          bf.write(r"\f");
+          break;
+        case 0x0D:
+          bf.write(r"\r");
+          break;
+        case 0x22:
+          bf.write(r'\"');
+          break;
+        case 0x5C:
+          bf.write(r"\\");
+          break;
+        default:
+          bf.writeCharCode(ch);
+          break;
       }
     bf.write('"');
     return bf.toString();
@@ -1665,8 +1750,7 @@ String str(x, [bool quoteString=true, int? count, Set<Cell>? printed]) {
     var s = x.map((e) => str(e, true, count, printed)).join(", ");
     return "[$s]";
   } else if (x is Sym) {
-    if (x.isInterned)
-      return x.name;
+    if (x.isInterned) return x.name;
     return "#:$x";
   } else {
     return "$x";
@@ -1676,7 +1760,7 @@ String str(x, [bool quoteString=true, int? count, Set<Cell>? printed]) {
 /// Makes a string representation of a list omitting its "(" and ")".
 String _strListBody(Cell x, int? _count, Set<Cell>? _printed) {
   var printed = _printed ?? Set<Cell>();
-  var count = _count ?? 4;      // threshold of ellipsis for circular lists
+  var count = _count ?? 4; // threshold of ellipsis for circular lists
   var s = <String>[];
   var y;
   for (y = x; y is Cell; y = y.cdr) {
@@ -1685,7 +1769,7 @@ String _strListBody(Cell x, int? _count, Set<Cell>? _printed) {
     } else {
       count--;
       if (count < 0) {
-        s.add("...");           //  an ellipsis for a circular list
+        s.add("..."); //  an ellipsis for a circular list
         return s.join(" ");
       }
     }
@@ -1695,8 +1779,7 @@ String _strListBody(Cell x, int? _count, Set<Cell>? _printed) {
     s.add(".");
     s.add(str(y, true, count, printed));
   }
-  for (y = x; y is Cell; y = y.cdr)
-    printed.remove(y);
+  for (y = x; y is Cell; y = y.cdr) printed.remove(y);
   return s.join(" ");
 }
 
@@ -1709,8 +1792,7 @@ Future run(Interp interp, Stream<String> input) async {
   var reader = Reader(lines);
   for (;;) {
     var sExp = await reader.read();
-    if (sExp == #EOF)
-      return;
+    if (sExp == #EOF) return;
     interp.eval(sExp, null);
   }
 }
@@ -1739,8 +1821,22 @@ Future<Interp> makeInterp() async {
   // Dart initializes static variables lazily.  Therefore, all keywords are
   // referred explicitly here so that they are initialized as keywords
   // before any occurrences of symbols of their names.
-  [condSym, lambdaSym, macroSym, prognSym, quasiquoteSym, quoteSym, setqSym,
-   defSym, doSym, fnSym, letSym, loopSym, recurSym, trySym];
+  [
+    condSym,
+    lambdaSym,
+    macroSym,
+    prognSym,
+    quasiquoteSym,
+    quoteSym,
+    setqSym,
+    defSym,
+    doSym,
+    fnSym,
+    letSym,
+    loopSym,
+    recurSym,
+    trySym,
+  ];
 
   var interp = Interp();
   Future<String> fs = new Future.value(prelude);
@@ -1748,7 +1844,6 @@ Future<Interp> makeInterp() async {
   await run(interp, ss);
   return interp;
 }
-
 
 /// Lisp initialization script
 const String prelude = """

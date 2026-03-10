@@ -97,6 +97,13 @@ class DjVector {
 
   List<Object?> toList() => _pv.toList();
 
+  /// Creates a transient (mutable) builder from this vector.
+  TransientVector asTransient() => _pv.asTransient();
+
+  /// Creates a DjVector from a TransientVector result.
+  static DjVector fromTransient(TransientVector tv) =>
+      DjVector._(tv.persistent());
+
   @override
   String toString() {
     final buf = StringBuffer('[');
@@ -154,6 +161,13 @@ class DjHashMap {
   Iterable<Object?> get keys => _phm.keys;
   Iterable<Object?> get values => _phm.vals;
   Iterable<PHMEntry> get entries => _phm.entries;
+
+  /// Creates a transient (mutable) builder from this map.
+  TransientHashMap asTransient() => _phm.asTransient();
+
+  /// Creates a DjHashMap from a TransientHashMap result.
+  static DjHashMap fromTransient(TransientHashMap tm) =>
+      DjHashMap._(tm.persistent());
 
   @override
   String toString() {

@@ -9,6 +9,8 @@
 // is defined in Donjure .dnj prelude files.
 
 import 'evaluator.dart';
+import 'persistent_vector.dart' show TransientVector;
+import 'persistent_hash_map.dart' show TransientHashMap;
 import 'types.dart';
 
 /// Registers all core primitives on the given interpreter.
@@ -159,6 +161,20 @@ void registerCorePrimitives(Interp interp) {
       return c.car;
     }
     throw EvalException("last not supported on", x);
+  });
+
+  def("peek", 1, (List a) {
+    var x = a[0];
+    if (x == null) return null;
+    if (x is DjVector) return x.peek();
+    if (x is Cell) return x.car; // Lists peek at the head (Clojure semantics)
+    throw EvalException("peek not supported on", x);
+  });
+
+  def("pop", 1, (List a) {
+    var x = a[0];
+    if (x is DjVector) return x.pop();
+    throw EvalException("pop not supported on", x);
   });
 
   def("nth", 2, (List a) {
@@ -737,18 +753,19 @@ void registerCorePrimitives(Interp interp) {
     }
 
     if (target == null || target is DjVector) {
-      var result = target as DjVector? ?? DjVector.empty();
-      for (var item in items) result = result.conj(item);
-      return result;
+      // Use transient for O(n) bulk build instead of O(n log₃₂ n)
+      final tv = (target as DjVector? ?? DjVector.empty()).asTransient();
+      for (var item in items) tv.conj(item);
+      return DjVector.fromTransient(tv);
     }
     if (target is DjHashMap) {
-      var result = target;
+      final tm = target.asTransient();
       for (var item in items) {
         if (item is DjVector && item.length == 2) {
-          result = result.assoc(item[0], item[1]);
+          tm.assoc(item[0], item[1]);
         }
       }
-      return result;
+      return DjHashMap.fromTransient(tm);
     }
     if (target is DjHashSet) {
       var result = target;
@@ -756,6 +773,70 @@ void registerCorePrimitives(Interp interp) {
       return result;
     }
     throw EvalException("into not supported on", target);
+  });
+
+  // ─── transient / persistent! ──────────────────────────────────────
+
+  def("transient", 1, (List a) {
+    final coll = a[0];
+    if (coll is DjVector) return coll.asTransient();
+    if (coll is DjHashMap) return coll.asTransient();
+    throw EvalException("transient not supported on", coll);
+  });
+
+  def("persistent!", 1, (List a) {
+    final coll = a[0];
+    if (coll is TransientVector) return DjVector.fromTransient(coll);
+    if (coll is TransientHashMap) return DjHashMap.fromTransient(coll);
+    throw EvalException("persistent! not supported on", coll);
+  });
+
+  def("conj!", 2, (List a) {
+    final coll = a[0];
+    final val = a[1];
+    if (coll is TransientVector) return coll.conj(val);
+    if (coll is TransientHashMap) {
+      if (val is DjVector && val.length == 2) {
+        return coll.assoc(val[0], val[1]);
+      }
+      throw EvalException("conj! on transient map requires [k v]", val);
+    }
+    throw EvalException("conj! not supported on", coll);
+  });
+
+  def("assoc!", -1, (List a) {
+    Cell? args = a[0];
+    if (args == null) throw EvalException("assoc! requires at least 3 args", false);
+    final coll = args.car;
+    args = cdrCell(args);
+    if (args == null || cdrCell(args) == null) {
+      throw EvalException("assoc! requires key-value pairs", coll);
+    }
+    if (coll is TransientVector) {
+      for (Cell? p = args; p != null; p = p.cdr is Cell ? cdrCell(p.cdr as Cell) : null) {
+        final k = p.car;
+        final vCell = cdrCell(p);
+        if (vCell == null) throw EvalException("assoc! requires even key-value pairs", k);
+        coll.assocN(k as int, vCell.car);
+      }
+      return coll;
+    }
+    if (coll is TransientHashMap) {
+      for (Cell? p = args; p != null; p = p.cdr is Cell ? cdrCell(p.cdr as Cell) : null) {
+        final k = p.car;
+        final vCell = cdrCell(p);
+        if (vCell == null) throw EvalException("assoc! requires even key-value pairs", k);
+        coll.assoc(k, vCell.car);
+      }
+      return coll;
+    }
+    throw EvalException("assoc! not supported on", coll);
+  });
+
+  def("dissoc!", 2, (List a) {
+    final coll = a[0];
+    if (coll is TransientHashMap) return coll.without(a[1]);
+    throw EvalException("dissoc! not supported on", coll);
   });
 
   def("repeatedly", 2, (List a) {
