@@ -3,7 +3,7 @@
 // Phase 3: Backed by real persistent structures (32-way trie, HAMT).
 // Structural sharing — conj/assoc/dissoc are O(log₃₂ n).
 
-import 'evaluator.dart' show Closure, EvalException;
+import 'ast.dart' show Closure, EvalException;
 import 'persistent_vector.dart';
 import 'persistent_hash_map.dart';
 import 'persistent_hash_set.dart' as phs;

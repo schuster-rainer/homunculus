@@ -184,4 +184,17 @@
   (swap! *doc-registry* assoc (quote *) {:doc "Multiply numbers" :args-list [:&args] :tags [:math :pure] :module :math})
   (swap! *doc-registry* assoc (quote /) {:doc "Divide numbers" :args-list [:&args] :tags [:math :pure] :module :math})
   (swap! *doc-registry* assoc (quote %) {:doc "Modulo / remainder" :args-list [:a :b] :tags [:math :pure] :module :math})
+
+  ;; ── Collection access ──
+  (swap! *doc-registry* assoc (quote peek) {:doc "Returns the first element of a list or last element of a vector without removing it. Returns nil for nil." :args-list [:coll] :tags [:collection :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote pop) {:doc "Returns the vector without its last element. Throws on non-vector." :args-list [:coll] :tags [:collection :pure] :module :collections})
+
+  ;; ── Transients (mutable performance optimization) ──
+  ;; Note: Clojure transients provide O(1) batch mutations on persistent structures.
+  ;; Use (transient coll) to create, mutate with conj!/assoc!/dissoc!, then (persistent!) to freeze.
+  (swap! *doc-registry* assoc (quote transient) {:doc "Create a transient (mutable) version of a persistent vector or hash-map for batch mutations" :args-list [:coll] :tags [:collection :transient] :module :collections})
+  (swap! *doc-registry* assoc (quote persistent!) {:doc "Convert a transient collection back to a persistent (immutable) one. The transient should not be used after this." :args-list [:tcoll] :tags [:collection :transient] :module :collections})
+  (swap! *doc-registry* assoc (quote conj!) {:doc "Add a value to a transient collection. Returns the modified transient." :args-list [:tcoll :val] :tags [:collection :transient :mutating] :module :collections})
+  (swap! *doc-registry* assoc (quote assoc!) {:doc "Associate key-value pairs in a transient collection. Returns the modified transient." :args-list [:tcoll :key :val :&kvs] :tags [:collection :transient :mutating] :module :collections})
+  (swap! *doc-registry* assoc (quote dissoc!) {:doc "Remove a key from a transient hash-map. Returns the modified transient." :args-list [:tcoll :key] :tags [:collection :transient :mutating] :module :collections})
 )

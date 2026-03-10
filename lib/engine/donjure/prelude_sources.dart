@@ -883,6 +883,17 @@ const String _primitiveDocs = r'''
   (swap! *doc-registry* assoc (quote intern) {:doc "Create or retrieve an interned symbol from a string" :args-list [:name] :tags [:meta :pure] :module :docs})
   (swap! *doc-registry* assoc (quote symbol-name) {:doc "Return the name string of a symbol" :args-list [:sym] :tags [:meta :pure] :module :docs})
 
+  ;; ── Collection access ──
+  (swap! *doc-registry* assoc (quote peek) {:doc "Returns the first element of a list or last element of a vector without removing it. Returns nil for nil." :args-list [:coll] :tags [:collection :pure] :module :collections})
+  (swap! *doc-registry* assoc (quote pop) {:doc "Returns the vector without its last element. Throws on non-vector." :args-list [:coll] :tags [:collection :pure] :module :collections})
+
+  ;; ── Transients ──
+  (swap! *doc-registry* assoc (quote transient) {:doc "Create a transient (mutable) version of a persistent vector or hash-map for batch mutations" :args-list [:coll] :tags [:collection :transient] :module :collections})
+  (swap! *doc-registry* assoc (quote persistent!) {:doc "Convert a transient collection back to a persistent (immutable) one. The transient should not be used after this." :args-list [:tcoll] :tags [:collection :transient] :module :collections})
+  (swap! *doc-registry* assoc (quote conj!) {:doc "Add a value to a transient collection. Returns the modified transient." :args-list [:tcoll :val] :tags [:collection :transient :mutating] :module :collections})
+  (swap! *doc-registry* assoc (quote assoc!) {:doc "Associate key-value pairs in a transient collection. Returns the modified transient." :args-list [:tcoll :key :val :&kvs] :tags [:collection :transient :mutating] :module :collections})
+  (swap! *doc-registry* assoc (quote dissoc!) {:doc "Remove a key from a transient hash-map. Returns the modified transient." :args-list [:tcoll :key] :tags [:collection :transient :mutating] :module :collections})
+
   ;; ── Nukata math ops (inherited) ──
   (swap! *doc-registry* assoc (quote +) {:doc "Add numbers" :args-list [:&args] :tags [:math :pure] :module :math})
   (swap! *doc-registry* assoc (quote -) {:doc "Subtract numbers" :args-list [:&args] :tags [:math :pure] :module :math})

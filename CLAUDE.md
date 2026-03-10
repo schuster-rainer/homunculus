@@ -3,6 +3,10 @@
 ALLWAYS 100% BRANCH COVERAGE, TDD FIRST.
 We are implementing Clojure In Dart. If you come across any code that is not clojure-reqesque, please refactor it.
 
+## ENV
+
+Use `rg` and `fd` for searching instead of `grep` and `find`.
+
 ## What This Is
 
 A Flutter app where the LLM works at two levels:

@@ -13,7 +13,7 @@
 
 import 'dart:async';
 
-import 'evaluator.dart';
+import 'ast.dart';
 import 'types.dart';
 
 // Sentinel symbols for bracket delimiters (not interned as normal Syms).
